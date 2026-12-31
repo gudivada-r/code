@@ -1,7 +1,7 @@
 import os
 import psycopg2
 
-db_url = os.getenv("DATABASE_URL", "postgresql://neondb_owner:npg_BwHSiOr92qQg@ep-divine-pine-a4tex5cw-pooler.us-east-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require")
+db_url = os.environ["DATABASE_URL"]
 conn = psycopg2.connect(db_url)
 cur = conn.cursor()
 

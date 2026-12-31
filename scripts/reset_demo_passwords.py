@@ -1,10 +1,11 @@
+import os
 import bcrypt
 from sqlalchemy import create_engine, text
 
 def get_hash(password):
     return bcrypt.hashpw(password.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
 
-url="postgresql://neondb_owner:npg_BwHSiOr92qQg@ep-divine-pine-a4tex5cw-pooler.us-east-1.aws.neon.tech/neondb?sslmode=require"
+url=os.environ["DATABASE_URL"]
 engine = create_engine(url)
 pwd = get_hash("password123")
 

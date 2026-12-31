@@ -1,6 +1,6 @@
 import os, sys
 sys.path.insert(0, 'api/core/backend')
-os.environ['DATABASE_URL'] = 'postgresql://neondb_owner:npg_BwHSiOr92qQg@ep-divine-pine-a4tex5cw-pooler.us-east-1.aws.neon.tech/neondb?sslmode=require'
+os.environ["DATABASE_URL"]  # must be set before running
 
 from sqlmodel import create_engine, Session, select
 from sqlalchemy import text
@@ -20,7 +20,7 @@ with Session(engine) as sess:
                 'student@university.edu': 'student123',
                 'admin@university.edu': 'admin123',
                 'faculty@university.edu': 'faculty123',
-                'ram@aumtech.ai': 'password123',
+                'ram@aumtech.ai': os.environ['ADMIN_PASSWORD'],
             }
             pw = pw_map.get(email, 'password123')
             match = verify_password(pw, u.password_hash or '')

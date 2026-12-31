@@ -1,3 +1,4 @@
+import os
 import requests, time
 time.sleep(15)
 r = requests.get('https://aumtech.ai/api/health', timeout=20, headers={'Cache-Control': 'no-cache'})
@@ -9,7 +10,7 @@ print(f'Body: {r.text[:300]}')
 # Also test login
 r2 = requests.post(
     'https://aumtech.ai/api/auth/login',
-    data='username=ram@aumtech.ai&password=password123',
+    data={'username': 'ram@aumtech.ai', 'password': os.environ['ADMIN_PASSWORD']},
     headers={'Content-Type': 'application/x-www-form-urlencoded'},
     timeout=20
 )

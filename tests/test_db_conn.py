@@ -1,6 +1,6 @@
 import os, sys
 
-os.environ['DATABASE_URL'] = 'postgresql://neondb_owner:npg_BwHSiOr92qQg@ep-divine-pine-a4tex5cw-pooler.us-east-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require'
+os.environ["DATABASE_URL"]  # must be set before running
 sys.path.insert(0, 'api/core/backend')
 
 from dotenv import load_dotenv

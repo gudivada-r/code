@@ -46,7 +46,7 @@ check('Env vars /api/env-check reachable', r.status_code == 200, str(r.json()))
 
 # ── 2. Local DB logins ────────────────────────────────────────────────────────
 print('\n[2] Local DB Logins')
-r = login('ram@aumtech.ai', 'password123')
+r = login('ram@aumtech.ai', os.environ['ADMIN_PASSWORD'])
 check('Admin (ram@aumtech.ai)', r.status_code == 200)
 
 r = login('student@university.edu', 'student123')

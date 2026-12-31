@@ -51,3 +51,6 @@ out.txt
 test_results.txt
 test_swarm_out.json
 qa_report.html
+# Old environment files
+.env.old
+.env.*.old

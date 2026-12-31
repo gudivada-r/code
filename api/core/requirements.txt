@@ -13,3 +13,8 @@ sqlmodel==0.0.22
 psycopg2-binary==2.9.10
 requests==2.31.0
 google-generativeai==0.8.3
+
+# Indirect dependencies of google-generativeai. Newer releases push the function
+# past Vercel's size limit, so keep the versions the live site was built with.
+google-api-python-client==2.195.0
+grpcio==1.80.0
