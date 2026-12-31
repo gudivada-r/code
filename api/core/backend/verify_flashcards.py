@@ -2,8 +2,7 @@ import google.generativeai as genai
 import os
 import json
 
-# Set the key provided by the user
-os.environ["GOOGLE_API_KEY"] = "AIzaSyChZdfiXaDvKbFg2pqVid6CqOBbtCe2kUQ"
+# GOOGLE_API_KEY must be set in the environment
 genai.configure(api_key=os.environ["GOOGLE_API_KEY"])
 
 def list_models():

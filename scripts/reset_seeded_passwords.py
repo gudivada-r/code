@@ -1,7 +1,7 @@
 """Reset seeded demo account passwords to their standard values."""
 import os, sys
 sys.path.insert(0, 'api/core/backend')
-os.environ['DATABASE_URL'] = 'postgresql://neondb_owner:npg_BwHSiOr92qQg@ep-divine-pine-a4tex5cw-pooler.us-east-1.aws.neon.tech/neondb?sslmode=require'
+os.environ["DATABASE_URL"]  # must be set before running
 
 from sqlmodel import create_engine, Session, select
 from app.auth import get_password_hash, verify_password

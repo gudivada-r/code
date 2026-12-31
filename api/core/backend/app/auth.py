@@ -10,7 +10,12 @@ from sqlmodel import Session, select
 from app.models import User
 
 # In a production app, use environment variables!
-SECRET_KEY = os.getenv("SECRET_KEY", "supersecretkey_change_me_in_production").strip()
+from dotenv import load_dotenv
+load_dotenv()  # local development; Vercel sets these directly
+
+SECRET_KEY = os.getenv("SECRET_KEY", "").strip()
+if not SECRET_KEY:
+    raise RuntimeError("SECRET_KEY is not set. Add it to the environment before starting the server.")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 120
 

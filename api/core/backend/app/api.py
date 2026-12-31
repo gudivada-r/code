@@ -1917,7 +1917,7 @@ async def sync_lms_data(
              pass
 
         if not canvas_token:
-            canvas_token = "7~3LxQLMnxX4ZRzFteTC97YuyJuPaR92Aef88eLEB3M9YLtmXQ8ezH7TkPXDk4cYVx" # Demo Fallback
+            raise HTTPException(status_code=400, detail="Canvas is not connected. Add a Canvas access token and try again.")
             
         canvas = CanvasService(base_url=canvas_base_url, access_token=canvas_token) 
         try:

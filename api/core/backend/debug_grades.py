@@ -11,7 +11,7 @@ async def debug_grades():
     print("--- Debugging Canvas Grades Logic ---")
     
     # Hardcoded credentials as in api.py
-    token = "7~3LxQLMnxX4ZRzFteTC97YuyJuPaR92Aef88eLEB3M9YLtmXQ8ezH7TkPXDk4cYVx"
+    token = os.environ["CANVAS_API_TOKEN"]
     base_url = "https://canvas.instructure.com/api/v1"
     
     service = CanvasService(base_url=base_url, access_token=token)

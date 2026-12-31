@@ -1,6 +1,7 @@
 """
 Full auth test: login + password change + re-login with new password
 """
+import os
 import requests, time
 
 BASE = 'https://aumtech.ai'
@@ -29,7 +30,7 @@ def change_pw(email, old_pw, new_pw):
 time.sleep(5)  # CDN propagation
 
 print('\n=== 1. Login Tests ===')
-login('ram@aumtech.ai', 'password123', 'Admin (local)')
+login('ram@aumtech.ai', os.environ['ADMIN_PASSWORD'], 'Admin (local)')
 login('student@university.edu', 'student123', 'Student (local)')
 login('eric.moore0@txu.edu', 'password123', 'Eric Moore (EdNex)')
 login('nobody@x.com', 'bad', 'Invalid - should fail')

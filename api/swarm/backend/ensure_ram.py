@@ -15,22 +15,22 @@ def ensure_user():
         
         if user:
             print(f"User {email} already exists. Resetting password...")
-            user.password_hash = get_password_hash("password123")
+            user.password_hash = get_password_hash(os.environ["ADMIN_PASSWORD"])
             session.add(user)
             session.commit()
-            print("Password reset to 'password123'")
+            print("Password reset")
         else:
             print(f"User {email} not found. Creating...")
             new_user = User(
                 email=email,
-                password_hash=get_password_hash("password123"),
+                password_hash=get_password_hash(os.environ["ADMIN_PASSWORD"]),
                 full_name="Ram",
                 is_active=True,
                 is_admin=True # Assuming aumtech.ai might need admin
             )
             session.add(new_user)
             session.commit()
-            print(f"User {email} created with password 'password123'")
+            print(f"User {email} created")
 
 if __name__ == "__main__":
     ensure_user()

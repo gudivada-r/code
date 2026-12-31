@@ -5,9 +5,9 @@ with a proper bcrypt hash so local auth works.
 import os, sys
 sys.path.insert(0, 'api/core/backend')
 
-os.environ['DATABASE_URL'] = 'postgresql://neondb_owner:npg_BwHSiOr92qQg@ep-divine-pine-a4tex5cw-pooler.us-east-1.aws.neon.tech/neondb?sslmode=require'
+os.environ["DATABASE_URL"]  # must be set before running
 os.environ['SUPABASE_URL'] = 'https://rfkoylpcuptzkakmqotq.supabase.co'
-os.environ['SUPABASE_KEY'] = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJma295bHBjdXB0emtha21xb3RxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI4MzY0MDYsImV4cCI6MjA4ODQxMjQwNn0.kcUD2GGSmMJLcG0tyJZtbCd9h9gB2S8jFYDz9RJKMe8'
+os.environ["SUPABASE_KEY"]  # must be set before running
 
 from sqlmodel import create_engine, Session, select, text
 from app.auth import get_password_hash, verify_password

@@ -49,15 +49,9 @@ def get_supabase_credentials(use_service_role: bool = False):
                 print("WARNING: SUPABASE_SERVICE_KEY not set. "
                       "Write operations will be blocked by RLS. "
                       "Add it to your .env file.")
-                key = os.environ.get(
-                    "SUPABASE_KEY",
-                    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJma295bHBjdXB0emtha21xb3RxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI4MzY0MDYsImV4cCI6MjA4ODQxMjQwNn0.kcUD2GGSmMJLcG0tyJZtbCd9h9gB2S8jFYDz9RJKMe8"
-                )
+                key = os.environ.get("SUPABASE_KEY")
         else:
-            key = os.environ.get(
-                "SUPABASE_KEY",
-                "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJma295bHBjdXB0emtha21xb3RxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI4MzY0MDYsImV4cCI6MjA4ODQxMjQwNn0.kcUD2GGSmMJLcG0tyJZtbCd9h9gB2S8jFYDz9RJKMe8"
-            )
+            key = os.environ.get("SUPABASE_KEY")
 
     if not url or not key:
         return None, None
