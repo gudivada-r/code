@@ -296,6 +296,9 @@ async def get_dean_analytics(
     Phase 3: Dean's Analytics Dashboard
     Returns aggregated demand data.
     """
+    if not (current_user.is_admin or current_user.is_dean or current_user.is_exec):
+        raise HTTPException(status_code=403, detail="Executive access only")
+
     # 1. Demand by Course
     appointments = session.exec(select(TutoringAppointment)).all()
     

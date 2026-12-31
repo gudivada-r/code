@@ -291,9 +291,8 @@ async def get_all_ednex_users(current_user: User = Depends(get_current_user)):
         print(f"EdNex bulk fetch error: {e}")
         return []
 
-@ednex_router.get("/context/{email}")
 async def get_ednex_context_by_email(email: str):
-    """Internal helper to get context without requiring a User object for every student."""
+    """Internal helper for server-side use only. Not an HTTP route."""
     supabase = get_supabase_client()
     if not supabase: return None
     
