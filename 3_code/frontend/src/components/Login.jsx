@@ -211,7 +211,7 @@ const Login = () => {
                                 <span className="feature-badge">P</span>
                                 <h4>Secure Architecture</h4>
                             </div>
-                            <p>With Aura Vault &amp; Prism layers, sensitive PII scrubbing is natively handled on local infrastructures before executing complex cloud inferences, preserving total data sovereignty.</p>
+                            <p>Aura asks for your consent before AI chat and tells you what is shared with Google Gemini, the AI service behind it. Data is encrypted on its way to and from Aura.</p>
                         </div>
                     </div>
 

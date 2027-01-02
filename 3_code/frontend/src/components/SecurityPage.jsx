@@ -62,12 +62,12 @@ const SecurityPage = () => {
                                     <h3 style={{ fontSize: '1.35rem', fontWeight: '700', color: '#0f172a', margin: 0 }}>Aura Prism</h3>
                                 </div>
                                 <p style={{ color: '#64748b', lineHeight: '1.6', marginBottom: '1.5rem' }}>
-                                    Cloud Intelligence powered by the Aura Privacy Gateway. Every request is stripped of Personally Identifiable Information (PII) before leaving the university perimeter.
+                                    Cloud intelligence powered by Google Gemini. Aura asks for your consent before AI chat, then sends your question and related account details, such as your email address, to Google to get an answer.
                                 </p>
                                 <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
                                     <li style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem', color: '#475569', fontSize: '0.95rem' }}>
                                         <CheckCircle size={18} color="#10b981" style={{ flexShrink: 0, marginTop: '2px' }} />
-                                        Tokenized Data Processing (PII is stripped and replaced with temporary IDs)
+                                        Consent asked before AI chat
                                     </li>
                                     <li style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem', color: '#475569', fontSize: '0.95rem' }}>
                                         <CheckCircle size={18} color="#10b981" style={{ flexShrink: 0, marginTop: '2px' }} />
@@ -75,7 +75,7 @@ const SecurityPage = () => {
                                     </li>
                                     <li style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem', color: '#475569', fontSize: '0.95rem' }}>
                                         <CheckCircle size={18} color="#10b981" style={{ flexShrink: 0, marginTop: '2px' }} />
-                                        Zero PII leakage to LLM providers
+                                        Encrypted connection to the AI provider
                                     </li>
                                 </ul>
                             </div>
@@ -135,9 +135,9 @@ const SecurityPage = () => {
 
                             <div style={{ background: 'white', padding: '1.5rem', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
                                 <div style={{ marginBottom: '1rem' }}><Lock size={24} color="#ec4899" /></div>
-                                <h4 style={{ fontSize: '1.1rem', fontWeight: '700', color: '#0f172a', marginBottom: '0.5rem' }}>The Privacy Gateway</h4>
+                                <h4 style={{ fontSize: '1.1rem', fontWeight: '700', color: '#0f172a', marginBottom: '0.5rem' }}>Consent for AI Chat</h4>
                                 <p style={{ color: '#64748b', fontSize: '0.95rem', lineHeight: '1.5' }}>
-                                    Our proprietary gateway actively intercepts outbound LLM requests, masking identifiable markers with temporary identifiers.
+                                    Before AI chat starts, Aura names the AI service it uses, lists what is shared with it, and asks for your consent.
                                 </p>
                             </div>
                         </div>

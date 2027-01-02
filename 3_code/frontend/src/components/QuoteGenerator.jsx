@@ -17,7 +17,7 @@ const QuoteGenerator = ({ onBack }) => {
             setupFee: 5000,
             icon: Zap,
             color: '#6366f1',
-            desc: 'Hybrid Cloud Reasoning with Privacy Gateway'
+            desc: 'Cloud AI with Consent Before Chat'
         },
         vault: {
             name: 'Aura Vault',

@@ -30,7 +30,7 @@ const AiConsentModal = ({ isOpen, onClose, onConsent }) => {
                             <ul style={{ margin: 0, paddingLeft: '1.2rem', color: '#374151', fontSize: '0.9rem', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                                 <li>Your chat queries and conversations</li>
                                 <li>Uploaded documents (syllabi, voice notes, coursework)</li>
-                                <li>Relevant academic context (GPA, course list)</li>
+                                <li>Your email address and relevant academic context (GPA, course list)</li>
                             </ul>
                         </div>
 
