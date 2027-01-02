@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import api from '../api';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
@@ -7,6 +8,8 @@ import { Link } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
 import logoAsset from '../assets/logo.png';
 import iphoneLogo from '../assets/iphone_logo.jpg';
+
+import PricingSection from './PricingSection';
 
 import './Login.css';
 
@@ -132,6 +135,7 @@ const Login = () => {
                 <nav className="desktop-nav">
                     <Link to="/architecture">Platform</Link>
                     <Link to="/features/student-planner">Solutions</Link>
+                    {!Capacitor.isNativePlatform() && <a href="#pricing">Pricing</a>}
                     <Link to="/privacy">Security</Link>
                     <Link to="/publications/ednex">Publications</Link>
                     <Link to="/about">Company</Link>
@@ -153,6 +157,7 @@ const Login = () => {
                 <div className="mobile-nav-overlay" style={{ background: 'white', padding: '1.5rem', borderBottom: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '1rem', position: 'relative', zIndex: 100 }}>
                     <Link to="/architecture" onClick={() => setIsMobileMenuOpen(false)} style={{ color: '#475569', textDecoration: 'none', fontWeight: 500 }}>Platform</Link>
                     <Link to="/features/student-planner" onClick={() => setIsMobileMenuOpen(false)} style={{ color: '#475569', textDecoration: 'none', fontWeight: 500 }}>Solutions</Link>
+                    {!Capacitor.isNativePlatform() && <a href="#pricing" onClick={() => setIsMobileMenuOpen(false)} style={{ color: '#475569', textDecoration: 'none', fontWeight: 500 }}>Pricing</a>}
                     <Link to="/privacy" onClick={() => setIsMobileMenuOpen(false)} style={{ color: '#475569', textDecoration: 'none', fontWeight: 500 }}>Security</Link>
                     <Link to="/publications/ednex" onClick={() => setIsMobileMenuOpen(false)} style={{ color: '#475569', textDecoration: 'none', fontWeight: 500 }}>Publications</Link>
                     <Link to="/about" onClick={() => setIsMobileMenuOpen(false)} style={{ color: '#475569', textDecoration: 'none', fontWeight: 500 }}>Company</Link>
@@ -403,6 +408,8 @@ const Login = () => {
                     </motion.div>
                 </div>
             </div>
+
+            <PricingSection />
 
             {/* === COMPACT FOOTER === */}
             <footer className="landing-footer">

@@ -32,7 +32,7 @@ import FacultyDashboard from './FacultyDashboard';
 import DegreeRoadmap from './DegreeRoadmap';
 import Support from './Support';
 import LicenseDetails from './LicenseDetails';
-import QuoteGenerator from './QuoteGenerator';
+import PlanPricing from './PlanPricing';
 import WeeklySchedule from './WeeklySchedule';
 import AdvisorDashboard from './AdvisorDashboard';
 import DeanDashboard from './DeanDashboard';
@@ -1116,7 +1116,7 @@ const Dashboard = () => {
                     {activeTab === 'adminEdnex' && <AdminEdnex onBack={() => setActiveTab('dashboard')} />}
                     {activeTab === 'adminAgentConfig' && <AdminAgentConfig onBack={() => setActiveTab('dashboard')} />}
                     {activeTab === 'integration' && <IntegrationWizard onBack={() => setActiveTab('dashboard')} />}
-                    {activeTab === 'quoteGen' && <QuoteGenerator onBack={() => setActiveTab('dashboard')} />}
+                    {activeTab === 'quoteGen' && <PlanPricing onBack={() => setActiveTab('dashboard')} />}
 
 
                     {activeTab !== 'chat' && <Footer onNavigate={(tab) => setActiveTab(tab)} />}

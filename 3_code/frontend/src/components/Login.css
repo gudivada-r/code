@@ -39,14 +39,15 @@ body {
 }
 
 /* =====================================================
-   ROOT CONTAINER — full viewport, no scroll
+   ROOT CONTAINER — the page scrolls inside it (body does not scroll)
    ===================================================== */
 .login-page-container {
   display: flex;
   flex-direction: column;
   height: 100vh;
   min-height: 100vh;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
   background: var(--white);
 }
 
@@ -61,7 +62,8 @@ body {
   padding: 0 2.5rem;
   background: var(--white);
   border-bottom: 1px solid var(--slate-200);
-  position: relative;
+  position: sticky;
+  top: 0;
   z-index: 200;
 }
 
@@ -140,9 +142,10 @@ body {
    MAIN SPLIT — fills remaining height
    ===================================================== */
 .login-main {
-  flex: 1;
+  /* Fills the first screen; pricing follows below it */
+  flex: 0 0 auto;
+  min-height: calc(100vh - 60px);
   display: flex;
-  overflow: hidden;
 }
 
 /* =====================================================
@@ -643,6 +646,9 @@ body {
   .landing-header nav {
     display: none;
   }
+
+  /* The button carries an inline display: none, so the menu never opened on phones */
+  .landing-header .mobile-menu-toggle { display: flex !important; }
 
   /* Keep logo + actions */
   .header-logo-link img { width: 24px; height: 24px; }

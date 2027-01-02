@@ -32,6 +32,9 @@ try:
 except Exception as e:
     print(f"Failed to mount integration router: {e}")
 
+from app.plan_pricing import router as plan_pricing_router
+app.include_router(plan_pricing_router, prefix="/api")
+
 @app.get("/api/health")
 def health():
     return {

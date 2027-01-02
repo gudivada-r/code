@@ -1,0 +1,53 @@
+.pricing { background: #fff; border-top: 1px solid #e2e8f0; padding: 4rem 2.5rem; color: #0f172a; scroll-margin-top: 60px; }
+.pricing-inner { max-width: 1120px; margin: 0 auto; }
+.pricing h2 { font-size: 2rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1.2; }
+.pricing-lead { margin-top: 0.6rem; color: #475569; line-height: 1.6; max-width: 640px; }
+
+.pricing-sizes { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1.75rem; }
+.pricing-sizes button {
+  font: inherit; font-size: 0.875rem; font-weight: 600; color: #334155; background: #fff;
+  border: 1px solid #cbd5e1; border-radius: 8px; padding: 0.65rem 1rem; min-height: 44px; cursor: pointer;
+}
+.pricing-sizes button[aria-pressed='true'] { background: #4f46e5; border-color: #4f46e5; color: #fff; }
+
+.pricing-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; margin-top: 1.5rem; }
+.pricing-card { display: flex; flex-direction: column; border: 1px solid #e2e8f0; border-radius: 12px; padding: 1.5rem; }
+.pricing-card h3 { font-size: 1.15rem; font-weight: 800; }
+.pricing-summary { margin: 0.5rem 0 1.25rem; font-size: 0.9rem; line-height: 1.55; color: #475569; }
+.pricing-amount { color: #475569; font-size: 0.95rem; }
+.pricing-amount strong { font-size: 2rem; font-weight: 800; letter-spacing: -0.03em; color: #0f172a; font-variant-numeric: tabular-nums; }
+.pricing-detail { font-size: 0.85rem; color: #64748b; margin-top: 0.2rem; line-height: 1.45; }
+.pricing-setup { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid #e2e8f0; font-size: 0.95rem; }
+.pricing-best { margin-top: auto; padding-top: 1.25rem; font-size: 0.875rem; font-weight: 600; color: #334155; }
+.pricing-cta {
+  margin-top: 1rem; display: flex; align-items: center; justify-content: center; min-height: 44px; border-radius: 8px;
+  border: 1px solid #4f46e5; color: #4f46e5; font-weight: 700; font-size: 0.9rem; text-decoration: none;
+}
+.pricing-cta:hover { background: #4f46e5; color: #fff; }
+.pricing a:focus-visible, .pricing button:focus-visible, .pricing-table-wrap:focus-visible { outline: 3px solid #a5b4fc; outline-offset: 2px; }
+.pricing-note { margin-top: 1rem; font-size: 0.85rem; line-height: 1.55; color: #64748b; }
+.pricing-note a { color: #4f46e5; }
+
+.pricing-compare-title { margin-top: 3rem; font-size: 1.25rem; font-weight: 800; }
+.pricing-table-wrap { position: relative; margin-top: 1rem; overflow-x: auto; }
+.pricing-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; line-height: 1.45; }
+.pricing-table th, .pricing-table td { text-align: left; vertical-align: top; padding: 0.8rem 1rem 0.8rem 0; border-bottom: 1px solid #e2e8f0; }
+.pricing-table thead th { font-weight: 800; border-bottom-color: #94a3b8; }
+.pricing-table tbody th { font-weight: 600; width: 31%; }
+.pricing-table td { width: 23%; color: #475569; }
+.pricing-tag {
+  display: inline-block; margin-left: 0.5rem; padding: 1px 7px; border-radius: 4px; background: #fef3c7; color: #92400e;
+  font-size: 0.72rem; font-weight: 600; white-space: nowrap;
+}
+.pricing-yes { color: #15803d; }
+.pricing-no { color: #94a3b8; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+@media (max-width: 860px) {
+  .pricing { padding: 2.5rem 1.25rem; }
+  .pricing h2 { font-size: 1.6rem; }
+  .pricing-cards { grid-template-columns: 1fr; }
+  .pricing-table { min-width: 720px; }
+  .pricing-table tbody th, .pricing-table thead th:first-child { position: sticky; left: 0; background: #fff; width: 150px; }
+  .pricing-tag { display: table; margin: 0.3rem 0 0; }
+}
