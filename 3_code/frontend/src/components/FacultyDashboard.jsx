@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Users, Calendar, AlertTriangle, TrendingUp, Search, Clock, CheckCircle, X, ChevronRight, MoreVertical, Flag, Wand2, Send, MessageSquare, ChevronLeft } from 'lucide-react';
+import { BriefCard, SessionPicture } from './TutoringBrief';
 import api from '../api';
 import { SampleNotice, LoadError } from './SampleNotice';
 
@@ -429,6 +430,8 @@ const FacultyDashboard = ({ onBack }) => {
                                         <div style={{ flex: 1 }}>
                                             <h4 style={{ margin: '0 0 0.25rem 0', fontSize: '1.05rem', color: '#1e293b', fontWeight: '800' }}>{apt.student}</h4>
                                             <p style={{ margin: 0, color: '#64748b', fontSize: '0.85rem', fontWeight: '600' }}>{apt.topic} • <span style={{ background: '#f1f5f9', padding: '2px 8px', borderRadius: '4px', fontSize: '0.75rem' }}>{apt.type}</span></p>
+                                            {apt.brief && <BriefCard brief={apt.brief} />}
+                                            {apt.has_picture && <SessionPicture id={apt.id} />}
                                         </div>
                                         <div style={{ display: 'flex', gap: '0.75rem', width: window.innerWidth <= 768 ? '100%' : 'auto' }}>
                                             <button style={{ flex: 1, background: '#d1fae5', color: '#065f46', border: 'none', padding: '0.6rem', borderRadius: '10px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><CheckCircle size={18} /></button>

@@ -224,6 +224,12 @@ class TutoringAppointment(SQLModel, table=True):
     triage_image_url: Optional[str] = None
     ai_summary: Optional[str] = None # Logic analysis of the problem
 
+class TutoringPicture(SQLModel, table=True):
+    """Kept apart from the appointment so that lists of appointments stay small."""
+    appointment_id: int = Field(foreign_key="tutoringappointment.id", primary_key=True)
+    content_type: str
+    data: bytes
+
 # --- System Config Models ---
 class SystemConfig(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
