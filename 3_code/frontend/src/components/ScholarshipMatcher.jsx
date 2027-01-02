@@ -226,7 +226,7 @@ const ScholarshipMatcher = () => {
                     {error && <div role="alert" className="match-note match-error">{error}</div>}
                     {matches.some(m => m.is_sample) && (
                         <div style={{ marginBottom: '1rem' }}>
-                            <SampleNotice>Scholarships marked Sample are examples, not real awards. You can&apos;t apply for them.</SampleNotice>
+                            <SampleNotice>Your college has not added any scholarships yet, so these are examples, not real awards. You can&apos;t apply for them.</SampleNotice>
                         </div>
                     )}
                     {matchInfo?.ai === 'off' && <div className="match-note">Only GPA and open-to-all rules were checked. Choose &ldquo;Check again with AI&rdquo; to compare your major, background and interests too.</div>}
@@ -256,7 +256,7 @@ const ScholarshipMatcher = () => {
                                                     <span className="category-tag">{match.scholarship.category}</span>
                                                     <span className="deadline">
                                                         <Clock size={14} />
-                                                        {new Date(match.scholarship.deadline).toLocaleDateString()}
+                                                        {match.is_sample ? 'Example deadline' : new Date(match.scholarship.deadline).toLocaleDateString()}
                                                     </span>
                                                 </div>
                                                 <div className={`fit-line fit-${match.fit}`}>{fitText(match)}</div>

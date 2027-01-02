@@ -12,12 +12,15 @@ from sqlmodel import Session
 from app.ai_json import ask_gemini_json
 from app.models import Scholarship, User
 
-# Examples created by the seed in main.py. They are not real awards.
+# Examples created by the seed scripts. They are not real awards, and their deadlines mean nothing.
 SAMPLE_SCHOLARSHIPS = {
     ("STEM Excellence Award", "Technology Foundation"),
     ("Future Leaders Scholarship", "Civic League"),
     ("Diversity in Tech Grant", "Inclusive Partners"),
     ("The Arts & Humanities Fund", "Arts Council"),
+    ("Future Tech Leader Grant", "Tech Foundation"),
+    ("Aumtech Tech Scholarship", "Aumtech.ai"),
+    ("Transfer Success Grant", "State Board"),
 }
 
 FIT_ORDER = ["all_met", "some_met", "check", "not_met"]
@@ -48,6 +51,10 @@ MATCH_SCHEMA = {
 }
 
 
+def is_sample(s: dict) -> bool:
+    return (s["title"], s["provider"]) in SAMPLE_SCHOLARSHIPS
+
+
 def split_requirements(text: Optional[str]) -> List[str]:
     return [p.strip(" .") for p in re.split(r"[,;\n]", text or "") if p.strip(" .")]
 
@@ -61,8 +68,10 @@ def check_by_rule(requirement: str, gpa: Optional[float]) -> Optional[dict]:
             return None
         if not gpa:
             return {"status": "check", "reason": "Aura has no GPA recorded for you."}
+        minimum = float(number.group())
+        above_only = ">" in low and ">=" not in low
         return {
-            "status": "met" if gpa >= float(number.group()) else "not_met",
+            "status": "met" if gpa > minimum or (gpa == minimum and not above_only) else "not_met",
             "reason": f"Your GPA is {gpa:.2f}.",
         }
     if re.fullmatch(r"open to (all|any) (majors?|students?)", low):
@@ -119,8 +128,12 @@ async def match_profile(session: Session, user: User, scholarships: List[Scholar
     gpa = user.gpa
     profile = {k: (getattr(user, k) or "").strip() for k in PROFILE_LABELS}
     # Plain copies, because asking the AI releases the database session.
-    rows = [s.model_dump() for s in scholarships]
+    everything = [s.model_dump() for s in scholarships]
+    rows = [s for s in everything if not is_sample(s)]
     open_rows = [s for s in rows if s["deadline"].date() >= today]
+    if not rows:
+        # Examples only stand in until the college adds its first scholarship.
+        rows = open_rows = everything
 
     questions, checks = {}, {}
     for s in open_rows:
@@ -149,7 +162,7 @@ async def match_profile(session: Session, user: User, scholarships: List[Scholar
         own = [checks[k] for k in checks if k.rsplit("-", 1)[0] == str(s["id"])]
         results.append({
             "scholarship": s,
-            "is_sample": (s["title"], s["provider"]) in SAMPLE_SCHOLARSHIPS,
+            "is_sample": is_sample(s),
             "fit": _fit(own),
             "met": sum(c["status"] == "met" for c in own),
             "total": len(own),
