@@ -134,7 +134,7 @@ const DeanToday = ({ userData, onNavigate }) => {
                         )}
                         {useAccounts && (
                             <p className="dean-today-muted">
-                                Based on {accounts.institutional_stats.total_students.toLocaleString()} student {accounts.institutional_stats.total_students === 1 ? 'account' : 'accounts'} in Aura, which only record GPA.{' '}
+                                Based on {accounts.institutional_stats.total_students.toLocaleString()} student {accounts.institutional_stats.total_students === 1 ? 'account' : 'accounts'} in Aura. Accounts only record GPA.{' '}
                                 <button type="button" className="dean-today-link inline" onClick={togglePreview}>See sample alerts for registration, holds, attendance and withdrawals</button>
                             </p>
                         )}
