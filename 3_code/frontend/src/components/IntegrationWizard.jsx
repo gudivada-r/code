@@ -7,6 +7,19 @@ import {
 } from 'lucide-react';
 import api from '../api';
 
+// In loading order: later kinds of data refer to earlier ones.
+const DATA_TYPES = [
+    ['mod00_users', 'People (students and staff)'],
+    ['mod01_programs', 'Programs'],
+    ['mod01_student_profiles', 'Student profiles'],
+    ['mod02_student_accounts', 'Student accounts'],
+    ['mod04_courses', 'Courses'],
+    ['mod04_sections', 'Class sections'],
+    ['mod04_enrollments', 'Class enrollments'],
+];
+const MAX_FILE_MB = 4; // the server refuses requests a little above this
+const ADD_COLUMN = '__add_column__';
+
 const IntegrationWizard = () => {
     const [step, setStep] = useState(1);
     const [institutionName, setInstitutionName] = useState('');
@@ -17,9 +30,10 @@ const IntegrationWizard = () => {
     const [schema, setSchema] = useState('');
     const [selectedFiles, setSelectedFiles] = useState([]);
     const [mappings, setMappings] = useState([]);
-    const [activeTargetTable, setActiveTargetTable] = useState('mod01_student_profiles');
+    const [targets, setTargets] = useState([]);
+    const [matchInfo, setMatchInfo] = useState({ engine: null, notice: null });
+    const [activeTargetTable, setActiveTargetTable] = useState('mod00_users');
     const [ingestionResult, setIngestionResult] = useState(null);
-    const [showSample, setShowSample] = useState(false);
 
     useEffect(() => {
         fetchInstitutions();
@@ -54,8 +68,11 @@ const IntegrationWizard = () => {
     };
 
     const handleFileSelect = (e) => {
-        const files = Array.from(e.target.files);
-        setSelectedFiles(files.filter(f => f.name.endsWith('.csv')));
+        const files = Array.from(e.target.files).filter(f => f.name.toLowerCase().endsWith('.csv'));
+        const tooBig = files.some(f => f.size > MAX_FILE_MB * 1024 * 1024);
+        setErrorMsg(tooBig ? `This file is over ${MAX_FILE_MB} MB. Split it into smaller files and load them one at a time.` : '');
+        setSelectedFiles(tooBig ? [] : files);
+        e.target.value = ''; // so the same file can be chosen again after a fix
     };
 
     const runMapping = async () => {
@@ -72,6 +89,8 @@ const IntegrationWizard = () => {
             
             if (res.data.mappings) {
                 setMappings(res.data.mappings);
+                setTargets(res.data.targets || []);
+                setMatchInfo({ engine: res.data.engine, notice: res.data.notice });
                 setStep(3);
             } else {
                 throw new Error("Invalid mapping response");
@@ -114,12 +133,24 @@ const IntegrationWizard = () => {
         }
     };
 
-    const handleCreateColumn = (index) => {
-        const newMappings = [...mappings];
-        newMappings[index].target = newMappings[index].source;
-        newMappings[index].status = 'custom';
-        newMappings[index].create_column = true;
-        setMappings(newMappings);
+    const changeTarget = (index, value) => {
+        setErrorMsg('');
+        setMappings(mappings.map((m, i) => {
+            if (i !== index) return m;
+            if (value === ADD_COLUMN) return { ...m, target: m.source, status: 'custom', create_column: true, confidence: null };
+            return { ...m, target: value || null, status: value ? 'chosen' : 'red', create_column: false, confidence: null };
+        }));
+    };
+
+    const usedTargets = mappings.filter(m => m.target && !m.create_column).map(m => m.target);
+    const missingFields = targets.filter(t => t.required && !usedTargets.includes(t.name));
+
+    const startNextFile = () => {
+        setSelectedFiles([]);
+        setMappings([]);
+        setIngestionResult(null);
+        setErrorMsg('');
+        setStep(2);
     };
 
     const getStatusColor = (status) => {
@@ -127,7 +158,8 @@ const IntegrationWizard = () => {
             case 'green': return '#10b981';
             case 'yellow': return '#f59e0b';
             case 'red': return '#ef4444';
-            case 'custom': return '#3b82f6';
+            case 'custom':
+            case 'chosen': return '#3b82f6';
             default: return '#94a3b8';
         }
     };
@@ -241,31 +273,29 @@ const IntegrationWizard = () => {
                                 <div>
                                     <h2 style={{ fontSize: '1.8rem', fontWeight: '800', marginBottom: '0.5rem' }}>Select Institutional Data</h2>
                                     <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', background: '#ecfdf5', color: '#065f46', padding: '6px 12px', borderRadius: '8px', fontSize: '0.85rem', fontWeight: '700' }}>
-                                        <ShieldCheck size={16} /> Schema Created: {schema}
+                                        <ShieldCheck size={16} /> Institution: {schema}
                                     </div>
                                 </div>
                                 <div style={{ textAlign: 'right' }}>
-                                    <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: '800', color: '#64748b', textTransform: 'uppercase', marginBottom: '0.5rem' }}>Target Module</label>
+                                    <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: '800', color: '#64748b', textTransform: 'uppercase', marginBottom: '0.5rem' }}>What is in this file?</label>
                                     <select 
                                         value={activeTargetTable}
                                         onChange={(e) => setActiveTargetTable(e.target.value)}
                                         style={{ padding: '10px 16px', borderRadius: '10px', border: '1px solid #cbd5e1', fontWeight: '600' }}
                                     >
-                                        <option value="mod00_users">Mod-00: User Identity</option>
-                                        <option value="mod01_student_profiles">Mod-01: SIS Student Profiles</option>
-                                        <option value="mod02_student_accounts">Mod-02: Financial Accounts</option>
-                                        <option value="mod04_enrollments">Mod-04: Course Enrollments</option>
+                                        {DATA_TYPES.map(([table, label], i) => (
+                                            <option key={table} value={table}>{i + 1}. {label}</option>
+                                        ))}
                                     </select>
                                 </div>
                             </div>
 
                             <div style={{ background: '#f8fafc', border: '3px dashed #e2e8f0', borderRadius: '24px', padding: '2.5rem', textAlign: 'center', marginBottom: '1.5rem' }}>
                                 <Upload size={48} color="#94a3b8" style={{ marginBottom: '1rem' }} />
-                                <h3 style={{ fontSize: '1.2rem', fontWeight: '700', marginBottom: '0.5rem' }}>Upload Institutional CSV Files</h3>
-                                <p style={{ color: '#64748b', marginBottom: '1.5rem' }}>Drop your raw CSV exports or click to browse local folders.</p>
+                                <h3 style={{ fontSize: '1.2rem', fontWeight: '700', marginBottom: '0.5rem' }}>Choose a CSV file</h3>
+                                <p style={{ color: '#64748b', marginBottom: '1.5rem' }}>One file at a time. Load people first, because the other files refer to them.</p>
                                 <input 
                                     type="file" 
-                                    multiple 
                                     accept=".csv"
                                     onChange={handleFileSelect}
                                     style={{ display: 'none' }}
@@ -275,13 +305,13 @@ const IntegrationWizard = () => {
                                     htmlFor="csv-upload"
                                     style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '12px 24px', borderRadius: '12px', border: '2px solid #4f46e5', color: '#4f46e5', fontWeight: '700', cursor: 'pointer' }}
                                 >
-                                    Choose Files
+                                    Choose File
                                 </label>
                             </div>
 
                             {selectedFiles.length > 0 && (
                                 <div style={{ marginBottom: '2rem' }}>
-                                    <h4 style={{ fontSize: '0.85rem', fontWeight: '800', color: '#64748b', textTransform: 'uppercase', marginBottom: '1rem' }}>Selected Files ({selectedFiles.length})</h4>
+                                    <h4 style={{ fontSize: '0.85rem', fontWeight: '800', color: '#64748b', textTransform: 'uppercase', marginBottom: '1rem' }}>Selected File</h4>
                                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                                         {selectedFiles.map((file, i) => (
                                             <div key={i} style={{ display: 'flex', alignItems: 'center', justifyBetween: 'space-between', padding: '1rem', background: 'white', border: '1px solid #e2e8f0', borderRadius: '12px' }}>
@@ -303,7 +333,7 @@ const IntegrationWizard = () => {
                                     className="primary-btn"
                                     style={{ padding: '1rem 2.5rem' }}
                                 >
-                                    {loading ? <Loader2 className="animate-spin" /> : <><Sparkles size={18} /> Map Columns with AI Integration Agent</>}
+                                    {loading ? <Loader2 className="animate-spin" /> : <><Sparkles size={18} /> Match Columns</>}
                                 </button>
                             </div>
 
@@ -329,19 +359,25 @@ const IntegrationWizard = () => {
                         >
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
                                 <div>
-                                    <h2 style={{ fontSize: '1.8rem', fontWeight: '800', marginBottom: '0.5rem' }}>AI Column Mapping</h2>
-                                    <p style={{ color: '#64748b' }}>Mapping <b>{selectedFiles[0]?.name}</b> to table <b>{activeTargetTable}</b></p>
+                                    <h2 style={{ fontSize: '1.8rem', fontWeight: '800', marginBottom: '0.5rem' }}>Check the column matches</h2>
+                                    <p style={{ color: '#64748b' }}><b>{selectedFiles[0]?.name}</b> to <b>{DATA_TYPES.find(([table]) => table === activeTargetTable)?.[1]}</b>. Change any match that looks wrong.</p>
                                 </div>
                                 <div style={{ display: 'flex', gap: '8px' }}>
                                     {['green', 'yellow', 'custom', 'red'].map(s => (
                                         <div key={s} style={{ fontSize: '0.75rem', fontWeight: '800', padding: '4px 10px', borderRadius: '6px', background: `${getStatusColor(s)}15`, color: getStatusColor(s), textTransform: 'uppercase' }}>
-                                            {s === 'green' ? 'Exact' : s === 'yellow' ? 'Semantic' : s === 'custom' ? 'Custom' : 'Missing'}
+                                            {s === 'green' ? 'Same name' : s === 'yellow' ? 'Suggested' : s === 'custom' ? 'Your choice' : 'Not imported'}
                                         </div>
                                     ))}
                                 </div>
                             </div>
 
-                            <div style={{ border: '1px solid #e2e8f0', borderRadius: '16px', overflow: 'hidden', marginBottom: '1.5rem' }}>
+                            {matchInfo.notice && (
+                                <div role="status" style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '1rem', padding: '0.75rem 1rem', background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', borderRadius: '8px', fontSize: '0.9rem' }}>
+                                    <AlertCircle size={18} style={{ flexShrink: 0 }} /> {matchInfo.notice}
+                                </div>
+                            )}
+
+                            <div style={{ border: '1px solid #e2e8f0', borderRadius: '16px', overflowX: 'auto', marginBottom: '1.5rem' }}>
                                 <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                                     <thead style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
                                         <tr>
@@ -361,19 +397,24 @@ const IntegrationWizard = () => {
                                                 <td style={{ padding: '1rem' }}>
                                                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                                                         <div style={{ width: '12px', height: '12px', borderRadius: '3px', background: getStatusColor(m.status) }}></div>
-                                                        <span style={{ fontWeight: '600', color: m.status === 'red' ? '#ef4444' : '#1e293b' }}>{m.target || 'UNMAPPED'}</span>
-                                                        {m.status === 'red' && (
-                                                            <button 
-                                                                onClick={() => handleCreateColumn(i)}
-                                                                style={{ marginLeft: '12px', fontSize: '0.75rem', padding: '4px 8px', background: '#e2e8f0', color: '#475569', borderRadius: '4px', cursor: 'pointer', border: '1px solid #cbd5e1', fontWeight: '700' }}
-                                                            >
-                                                                + Add Column
-                                                            </button>
-                                                        )}
+                                                        <select
+                                                            aria-label={`Field for ${m.source}`}
+                                                            value={m.create_column ? ADD_COLUMN : (m.target || '')}
+                                                            onChange={(e) => changeTarget(i, e.target.value)}
+                                                            style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', background: 'white', appearance: 'auto', fontWeight: '600', color: m.target ? '#1e293b' : '#b91c1c' }}
+                                                        >
+                                                            <option value="">Do not import</option>
+                                                            {targets.map(t => (
+                                                                <option key={t.name} value={t.name} disabled={t.name !== m.target && usedTargets.includes(t.name)}>
+                                                                    {t.label}{t.required ? ' (required)' : ''}
+                                                                </option>
+                                                            ))}
+                                                            <option value={ADD_COLUMN}>Add as a new column</option>
+                                                        </select>
                                                     </div>
                                                 </td>
                                                 <td style={{ padding: '1rem', textAlign: 'right' }}>
-                                                    <span style={{ fontWeight: '800', color: getStatusColor(m.status) }}>{m.confidence}%</span>
+                                                    <span style={{ fontWeight: '800', color: getStatusColor(m.status) }}>{m.confidence ? `${m.confidence}%` : ''}</span>
                                                 </td>
                                             </tr>
                                         ))}
@@ -383,15 +424,26 @@ const IntegrationWizard = () => {
 
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 'auto' }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '12px', color: '#64748b', fontSize: '0.9rem' }}>
-                                    <Sparkles size={18} color="#4f46e5" /> AI Integration Agent matched <b>{mappings.filter(m => m.status !== 'red').length} of {mappings.length}</b> columns successfully.
+                                    <Sparkles size={18} color="#4f46e5" />
+                                    <span>
+                                        <b>{mappings.filter(m => m.target).length} of {mappings.length}</b> columns will be imported{matchInfo.engine === 'ai' ? ', matched with AI' : ''}.
+                                        {missingFields.length > 0 && <span style={{ color: '#b91c1c' }}> Still needed: {missingFields.map(t => t.label).join(', ')}.</span>}
+                                    </span>
                                 </div>
+                                <button
+                                    onClick={() => { setErrorMsg(''); setStep(2); }}
+                                    disabled={loading}
+                                    style={{ marginLeft: 'auto', marginRight: '1rem', padding: '1rem 1.5rem', background: 'white', border: '1px solid #cbd5e1', borderRadius: '12px', color: '#475569', fontWeight: '700', cursor: 'pointer' }}
+                                >
+                                    Back
+                                </button>
                                 <button 
                                     onClick={runIngestion}
-                                    disabled={loading}
+                                    disabled={loading || missingFields.length > 0}
                                     className="primary-btn"
                                     style={{ padding: '1rem 3rem', background: '#10b981', boxShadow: '0 10px 20px -5px rgba(16, 185, 129, 0.4)' }}
                                 >
-                                    {loading ? <Loader2 className="animate-spin" /> : <>Finalize & Ingest Data</>}
+                                    {loading ? <Loader2 className="animate-spin" /> : <>Load Data</>}
                                 </button>
                             </div>
 
@@ -417,29 +469,17 @@ const IntegrationWizard = () => {
                             <div style={{ background: '#ecfdf5', padding: '1.5rem', borderRadius: '50%', marginBottom: '1.5rem' }}>
                                 <CheckCircle2 size={64} color="#10b981" />
                             </div>
-                            <h2 style={{ fontSize: '2.5rem', fontWeight: '900', marginBottom: '0.5rem', color: '#065f46' }}>Integration Complete!</h2>
+                            <h2 style={{ fontSize: '2.5rem', fontWeight: '900', marginBottom: '0.5rem', color: '#065f46' }}>File loaded</h2>
                             <p style={{ color: '#64748b', fontSize: '1.2rem', maxWidth: '600px', marginBottom: '2rem' }}>
-                                Successfully ingested <b>{ingestionResult?.rows_ingested.toLocaleString()}</b> student records into the 
-                                <b> {schema}</b> data warehouse.
+                                Loaded <b>{ingestionResult?.rows_ingested.toLocaleString()}</b> rows into <b>{schema}</b>.
                             </p>
-
-                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem', width: '100%', maxWidth: '600px', marginBottom: '2rem' }}>
-                                <div style={{ padding: '1.5rem', background: '#f8fafc', borderRadius: '16px', border: '1px solid #e2e8f0', textAlign: 'left' }}>
-                                    <div style={{ fontSize: '0.75rem', fontWeight: '800', color: '#94a3b8', textTransform: 'uppercase', marginBottom: '8px' }}>Log: Schema Strategy</div>
-                                    <div style={{ fontWeight: '600', color: '#1e293b' }}>Enterprise Proxy (Isolation)</div>
-                                </div>
-                                <div style={{ padding: '1.5rem', background: '#f8fafc', borderRadius: '16px', border: '1px solid #e2e8f0', textAlign: 'left' }}>
-                                    <div style={{ fontSize: '0.75rem', fontWeight: '800', color: '#94a3b8', textTransform: 'uppercase', marginBottom: '8px' }}>Ingestion Duration</div>
-                                    <div style={{ fontWeight: '600', color: '#1e293b' }}>0.84 seconds (Optimized)</div>
-                                </div>
-                            </div>
 
                             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1.5rem', width: '100%', maxWidth: '800px' }}>
                                 <div style={{ display: 'flex', gap: '1rem' }}>
-                                    <button className="primary-btn" onClick={() => window.location.reload()}>Start Another Integration</button>
+                                    <button className="primary-btn" onClick={startNextFile}>Load Another File</button>
                                 </div>
 
-                                {ingestionResult?.sample_data && (
+                                {ingestionResult?.sample_data?.length > 0 && (
                                     <motion.div 
                                         initial={{ opacity: 0, y: -20 }} 
                                         animate={{ opacity: 1, y: 0 }}
