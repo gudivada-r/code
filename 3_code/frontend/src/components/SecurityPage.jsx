@@ -29,11 +29,11 @@ const SecurityPage = () => {
                                 Enterprise-Grade Security &amp; Privacy
                             </h1>
                             <p style={{ fontSize: '1.1rem', color: '#64748b', marginBottom: '1.5rem', lineHeight: '1.7', maxWidth: '580px' }}>
-                                Student data is sacred. Aura is built from the ground up to ensure absolute sovereignty, privacy, and regulatory compliance.
+                                Student data is sacred. Aura is built from the ground up to help protect student privacy and support FERPA.
                             </p>
                             <div style={{ display: 'flex', gap: '1rem', marginBottom: '2.5rem' }}>
-                                <div style={{ background: '#e2e8f0', color: '#475569', padding: '0.5rem 1rem', borderRadius: '6px', fontSize: '0.85rem', fontWeight: 'bold' }}>FERPA Compliant</div>
-                                <div style={{ background: '#e2e8f0', color: '#475569', padding: '0.5rem 1rem', borderRadius: '6px', fontSize: '0.85rem', fontWeight: 'bold' }}>HIPAA Compliant</div>
+                                <div style={{ background: '#e2e8f0', color: '#475569', padding: '0.5rem 1rem', borderRadius: '6px', fontSize: '0.85rem', fontWeight: 'bold' }}>Designed to support FERPA</div>
+                                <div style={{ background: '#e2e8f0', color: '#475569', padding: '0.5rem 1rem', borderRadius: '6px', fontSize: '0.85rem', fontWeight: 'bold' }}>Consent before AI chat</div>
                             </div>
                         </motion.div>
                     </div>
@@ -102,7 +102,7 @@ const SecurityPage = () => {
                                     </li>
                                     <li style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem', color: '#475569', fontSize: '0.95rem' }}>
                                         <CheckCircle size={18} color="#10b981" style={{ flexShrink: 0, marginTop: '2px' }} />
-                                        100% FERPA & HIPAA compliant by design
+                                        Designed to support FERPA
                                     </li>
                                 </ul>
                             </div>
@@ -127,9 +127,9 @@ const SecurityPage = () => {
                             
                             <div style={{ background: 'white', padding: '1.5rem', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
                                 <div style={{ marginBottom: '1rem' }}><Database size={24} color="#f59e0b" /></div>
-                                <h4 style={{ fontSize: '1.1rem', fontWeight: '700', color: '#0f172a', marginBottom: '0.5rem' }}>End-to-End Encryption</h4>
+                                <h4 style={{ fontSize: '1.1rem', fontWeight: '700', color: '#0f172a', marginBottom: '0.5rem' }}>Encryption</h4>
                                 <p style={{ color: '#64748b', fontSize: '0.95rem', lineHeight: '1.5' }}>
-                                    Data is fully encrypted in transit via 256-bit TLS and at rest within our Object Storage and Vector Databases.
+                                    Data is encrypted in transit with TLS. Stored data relies on the encryption built into our cloud database providers.
                                 </p>
                             </div>
 
