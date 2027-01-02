@@ -37,6 +37,7 @@ import WeeklySchedule from './WeeklySchedule';
 import AdvisorDashboard from './AdvisorDashboard';
 import DeanDashboard from './DeanDashboard';
 import DeanToday from './DeanToday';
+import FundingRadar from './FundingRadar';
 import Sidebar from './Sidebar';
 import { LoadError } from './SampleNotice';
 import { allowedViews, canOpen, STAFF_CHAT } from './roleMenus';
@@ -1107,6 +1108,7 @@ const Dashboard = () => {
                     {activeTab === 'faculty' && <FacultyDashboard onBack={() => setActiveTab('dashboard')} />}
                     {activeTab === 'advisor' && <AdvisorDashboard onBack={() => setActiveTab('dashboard')} />}
                     {activeTab === 'dean' && <DeanDashboard onBack={() => setActiveTab('dashboard')} />}
+                    {activeTab === 'funding' && <FundingRadar />}
                     {activeTab === 'market-intel' && <MarketIntelligence />}
 
                     {activeTab === 'degree-roadmap' && <DegreeRoadmap onBack={() => setActiveTab('dashboard')} />}

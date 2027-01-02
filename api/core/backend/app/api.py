@@ -1077,16 +1077,16 @@ async def query_agent(
                 from agents.aura_agents import run_aura_core_query_async
                 
                 print(f"DEBUG: Executing Aura Swarm via {aura_core_path}")
-                staff_facts = None
+                staff_facts, facts_source = None, ""
                 if current_user.is_dean or current_user.is_exec or current_user.is_admin:
-                    from app.dean_summary import build_dean_summary, dean_facts
-                    staff_facts = dean_facts(build_dean_summary(session))
+                    from app.campus.facts import staff_facts as read_staff_facts
+                    staff_facts, facts_source = read_staff_facts(session)
                 result = await run_aura_core_query_async(request.query, current_user.email, staff_facts)
                 
                 if result.get("status") == "success":
                     final_response_dict = {
                         "message_content": result.get("answer", "I apologize, the agents failed to compile a final answer."),
-                        "cited_sources": ["Student accounts in Aura (totals only)"] if staff_facts and not result.get("failed") else [],
+                        "cited_sources": [facts_source] if facts_source and not result.get("failed") else [],
                         "action_items": result.get("action_items", []),
                         "routing_reason": result.get("routing_reason"),
                         "processing_seconds": result.get("processing_seconds")
