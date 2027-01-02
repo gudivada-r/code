@@ -15,21 +15,6 @@ import {
 
 import api from '../api';
 
-// Demo hold data — ensures page is never empty and consistent with Dashboard "Action required"
-const DEMO_HOLDS = [
-    {
-        id: 'h1',
-        item_type: 'hold',
-        category: 'Financial',
-        title: 'Library Fine – Outstanding Balance',
-        description: 'You have an outstanding library fine of $45.00. Please pay at the Bursar\'s office or online portal to remove this hold. This hold prevents spring semester registration.',
-        amount: 45.00,
-        status: 'active',
-        due_date: '2026-03-15',
-        created_at: new Date().toISOString(),
-    },
-];
-
 const HoldsCenter = ({ onBack }) => {
     const [holds, setHolds] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -39,8 +24,8 @@ const HoldsCenter = ({ onBack }) => {
         try {
             setLoading(true);
             const [resHolds, resUser] = await Promise.all([
-                api.get('/api/holds').catch(() => ({ data: null })),
-                api.get('/api/users/me').catch(() => ({ data: { gpa: 3.6 } }))
+                api.get('/api/holds').catch(() => null),
+                api.get('/api/users/me').catch(() => ({ data: {} }))
             ]);
             
             let fetchedHolds = resHolds?.data || [];
@@ -49,8 +34,8 @@ const HoldsCenter = ({ onBack }) => {
             }
 
             // AUTO GPA HOLD TRIGGER RULE ENGINE (Addresses GAP-005)
-            const userGpa = parseFloat(resUser.data.gpa || 3.6);
-            if (userGpa < 2.0) {
+            const userGpa = parseFloat(resUser.data.gpa); // missing or 0 means not recorded
+            if (userGpa > 0 && userGpa < 2.0) {
                 const autoGpaHold = {
                     id: 'auto-gpa-hold-001',
                     item_type: 'hold',
@@ -69,18 +54,13 @@ const HoldsCenter = ({ onBack }) => {
                 }
             }
 
-            if (fetchedHolds.length > 0) {
-                setHolds(fetchedHolds);
-            } else {
-                // Use demo hold so display matches Dashboard "Action required"
-                setHolds(DEMO_HOLDS);
-            }
+            if (resHolds === null) throw new Error('Holds unavailable');
+            setHolds(fetchedHolds);
             setError(null);
         } catch (err) {
             console.error("Failed to fetch holds/user info:", err);
-            // Never show 0 active items when dashboard says there's an action required
-            setHolds(DEMO_HOLDS);
-            setError(null);
+            setHolds([]);
+            setError("We couldn't load your holds. Please try again.");
         } finally {
             setLoading(false);
         }

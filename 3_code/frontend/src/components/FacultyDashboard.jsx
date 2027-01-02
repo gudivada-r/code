@@ -2,6 +2,23 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Users, Calendar, AlertTriangle, TrendingUp, Search, Clock, CheckCircle, X, ChevronRight, MoreVertical, Flag, Wand2, Send, MessageSquare, ChevronLeft } from 'lucide-react';
 import api from '../api';
+import { SampleNotice, LoadError } from './SampleNotice';
+
+// Made-up rows for an account with no classes yet. Shown only with <SampleNotice />.
+const SAMPLE_STUDENTS = [
+    { id: 1, name: 'Ava Johnson', risk: 'High', gpa: 1.8, attendance: '65%', factors: ['Missing assignments', 'Low quiz scores'] },
+    { id: 2, name: 'Marcus Chen', risk: 'Medium', gpa: 2.6, attendance: '82%', factors: ['Late submissions'] },
+    { id: 3, name: 'Elena Rodriguez', risk: 'High', gpa: 1.5, attendance: '45%', factors: ['Multiple absences'] },
+    { id: 4, name: 'David Smith', risk: 'Low', gpa: 3.8, attendance: '98%', factors: ['On track'] },
+];
+const SAMPLE_APPOINTMENTS = [
+    { id: 101, date: 'Today', time: '10:00 AM', student: 'Ava Johnson', topic: 'Academic recovery', type: 'Office hours' },
+    { id: 102, date: 'Today', time: '01:30 PM', student: 'Marcus Chen', topic: 'Project review', type: 'Advising' },
+];
+
+const Initial = ({ name, size }) => (
+    <span aria-hidden="true" style={{ width: size, height: size, flexShrink: 0, borderRadius: '50%', background: '#e0e7ff', color: '#4338ca', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontWeight: '800' }}>{name?.charAt(0)}</span>
+);
 
 const FacultyDashboard = ({ onBack }) => {
     const [activeTab, setActiveTab] = useState('risk'); // 'risk', 'appointments'
@@ -17,54 +34,29 @@ const FacultyDashboard = ({ onBack }) => {
     // Real-time Student & Appointment data
     const [students, setStudents] = useState([]);
     const [appointments, setAppointments] = useState([]);
-    const [isLoading, setIsLoading] = useState(true);
+    const [source, setSource] = useState('loading'); // 'loading' | 'error' | 'live' | 'sample'
+    const isSample = source === 'sample';
 
-    useEffect(() => {
-        const fetchData = async () => {
-            try {
-                const [studentsRes, appointmentsRes] = await Promise.all([
-                    api.get('/api/faculty/my-students'),
-                    api.get('/api/faculty/appointments')
-                ]);
-                
-                // For student images, we can add a simple default since it might not be in the backend model
-                const studentsWithImg = studentsRes.data.map(s => ({
-                    ...s,
-                    img: `https://i.pravatar.cc/150?u=${s.id}`
-                }));
-                
-                setStudents(studentsWithImg);
-                setAppointments(appointmentsRes.data);
-            } catch (error) {
-                console.error("Error fetching faculty data:", error);
-                
-                // --- Robust Fallback for Demo Integrity ---
-                const mockStudents = [
-                    { id: 1, name: 'Ava Johnson', risk: 'High', gpa: 1.8, attendance: '65%', factors: ['Missing assignments', 'Low quiz scores'] },
-                    { id: 2, name: 'Marcus Chen', risk: 'Medium', gpa: 2.6, attendance: '82%', factors: ['Late submissions'] },
-                    { id: 3, name: 'Elena Rodriguez', risk: 'High', gpa: 1.5, attendance: '45%', factors: ['Health issues', 'Multiple absences'] },
-                    { id: 4, name: 'David Smith', risk: 'Low', gpa: 3.8, attendance: '98%', factors: ['On track'] },
-                    { id: 5, name: 'Sophie Taylor', risk: 'Medium', gpa: 2.1, attendance: '70%', factors: ['Mid-term deficiency'] },
-                    { id: 6, name: 'Julian Brown', risk: 'High', gpa: 1.2, attendance: '30%', factors: ['Withdrawal warning'] },
-                    { id: 7, name: 'Mia Wilson', risk: 'Low', gpa: 3.5, attendance: '92%', factors: ['Dean\'s list candidate'] },
-                    { id: 8, name: 'Kevin Lee', risk: 'Medium', gpa: 2.3, attendance: '85%', factors: ['Needs tutoring'] },
-                ];
-                const mockAppointments = [
-                    { id: 101, date: 'MAR 27', time: '10:00 AM', student: 'Ava Johnson', topic: 'Academic Recovery', type: 'Office Hours' },
-                    { id: 102, date: 'MAR 27', time: '01:30 PM', student: 'Marcus Chen', topic: 'Project Review', type: 'Advising' },
-                    { id: 103, date: 'MAR 28', time: '09:00 AM', student: 'David Smith', topic: 'Honors Thesis', type: 'Research' },
-                    { id: 104, date: 'MAR 28', time: '11:00 AM', student: 'Elena Rodriguez', topic: 'Wellness Check', type: 'Support' },
-                ];
-
-                setStudents(mockStudents.map(s => ({ ...s, img: `https://i.pravatar.cc/150?u=${s.id}` })));
-                setAppointments(mockAppointments);
-
-            } finally {
-                setIsLoading(false);
+    const fetchData = async () => {
+        setSource('loading');
+        try {
+            const { data } = await api.get('/api/faculty/my-students');
+            if (data.length === 0) {
+                setStudents(SAMPLE_STUDENTS);
+                setAppointments(SAMPLE_APPOINTMENTS);
+                setSource('sample');
+                return;
             }
-        };
-        fetchData();
-    }, []);
+            const appointmentsRes = await api.get('/api/faculty/appointments').catch(() => null);
+            setStudents(data);
+            setAppointments(appointmentsRes?.data || []);
+            setSource('live');
+        } catch (error) {
+            console.error("Error fetching faculty data:", error);
+            setSource('error');
+        }
+    };
+    useEffect(() => { fetchData(); }, []);
 
     const openSignalModal = (student) => {
         setSelectedStudent(student);
@@ -200,8 +192,12 @@ const FacultyDashboard = ({ onBack }) => {
                 </div>
             </div>
 
+            {source === 'loading' && <p role="status" style={{ color: '#64748b' }}>Loading your students…</p>}
+            {source === 'error' && <LoadError onRetry={fetchData} />}
+            {isSample && <div style={{ marginBottom: '1.5rem' }}><SampleNotice>No classes are linked to your account yet, so these students and meetings are examples.</SampleNotice></div>}
+
             {/* Content Content */}
-            <motion.div
+            {(isSample || source === 'live') && <motion.div
                 key={activeTab}
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -217,7 +213,7 @@ const FacultyDashboard = ({ onBack }) => {
                                     <Users size={18} color="#4f46e5" />
                                 </div>
                                 <div style={{ fontSize: '2rem', fontWeight: '800', color: '#1e293b' }}>{students.length || '—'}</div>
-                                <span style={{ color: '#10b981', fontSize: '0.8rem', fontWeight: '600' }}>Live roster</span>
+                                <span style={{ color: '#10b981', fontSize: '0.8rem', fontWeight: '600' }}>{isSample ? 'Example' : 'In your classes'}</span>
                             </div>
                             <div className="card-white" style={{ padding: '1.25rem', borderRadius: '16px', background: 'white', border: '1px solid #e2e8f0' }}>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.75rem' }}>
@@ -225,13 +221,13 @@ const FacultyDashboard = ({ onBack }) => {
                                     <AlertTriangle size={18} color="#ef4444" />
                                 </div>
                                 <div style={{ fontSize: '2rem', fontWeight: '800', color: '#1e293b' }}>
-                                    {students.filter(s => s.risk === 'High').length || '—'}
+                                    {students.filter(s => s.risk === 'High').length}
                                 </div>
                                 <span style={{ color: '#ef4444', fontSize: '0.8rem', fontWeight: '600' }}>Requires Attention</span>
                             </div>
                             <div className="card-white" style={{ padding: '1.25rem', borderRadius: '16px', background: 'white', border: '1px solid #e2e8f0' }}>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.75rem' }}>
-                                    <h3 style={{ margin: 0, color: '#64748b', fontSize: '0.8rem', fontWeight: '700', textTransform: 'uppercase' }}>Intervention Rate</h3>
+                                    <h3 style={{ margin: 0, color: '#64748b', fontSize: '0.8rem', fontWeight: '700', textTransform: 'uppercase' }}>On track</h3>
                                     <TrendingUp size={18} color="#10b981" />
                                 </div>
                                 <div style={{ fontSize: '2rem', fontWeight: '800', color: '#1e293b' }}>
@@ -239,7 +235,7 @@ const FacultyDashboard = ({ onBack }) => {
                                         ? `${Math.round((students.filter(s => s.risk === 'Low').length / students.length) * 100)}%`
                                         : '—'}
                                 </div>
-                                <span style={{ color: '#64748b', fontSize: '0.8rem' }}>Good standing rate</span>
+                                <span style={{ color: '#64748b', fontSize: '0.8rem' }}>GPA of 3.0 or higher</span>
                             </div>
                         </div>
 
@@ -255,7 +251,7 @@ const FacultyDashboard = ({ onBack }) => {
                                 flexDirection: window.innerWidth <= 768 ? 'column' : 'row',
                                 gap: '1rem'
                             }}>
-                                <h3 style={{ margin: 0, fontSize: '1.25rem', color: '#1e293b', fontWeight: '800' }}>At-Risk Students</h3>
+                                <h3 style={{ margin: 0, fontSize: '1.25rem', color: '#1e293b', fontWeight: '800' }}>Your students</h3>
                                 <div style={{ position: 'relative', width: window.innerWidth <= 768 ? '100%' : 'auto' }}>
                                     <Search size={18} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
                                     <input
@@ -282,7 +278,7 @@ const FacultyDashboard = ({ onBack }) => {
                                             <tr key={student.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
                                                 <td style={{ padding: '1rem' }}>
                                                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                                                        <img src={student.img} alt={student.name} style={{ width: '32px', height: '32px', borderRadius: '50%' }} />
+                                                        <Initial name={student.name} size="32px" />
                                                         <span style={{ fontWeight: '700', color: '#334155', fontSize: '0.9rem' }}>{student.name}</span>
                                                     </div>
                                                 </td>
@@ -292,14 +288,14 @@ const FacultyDashboard = ({ onBack }) => {
                                                         borderRadius: '20px',
                                                         fontSize: '0.75rem',
                                                         fontWeight: '800',
-                                                        background: student.risk === 'High' ? '#fee2e2' : student.risk === 'Medium' ? '#fef3c7' : '#d1fae5',
-                                                        color: student.risk === 'High' ? '#b91c1c' : student.risk === 'Medium' ? '#92400e' : '#065f46'
+                                                        background: student.risk === 'Unknown' ? '#f1f5f9' : student.risk === 'High' ? '#fee2e2' : student.risk === 'Medium' ? '#fef3c7' : '#d1fae5',
+                                                        color: student.risk === 'Unknown' ? '#475569' : student.risk === 'High' ? '#b91c1c' : student.risk === 'Medium' ? '#92400e' : '#065f46'
                                                     }}>
                                                         {student.risk}
                                                     </span>
                                                 </td>
-                                                <td style={{ padding: '1rem', color: '#1e293b', fontWeight: '700', fontSize: '0.9rem' }}>{student.gpa}</td>
-                                                <td style={{ padding: '1rem', color: '#64748b', fontSize: '0.9rem' }}>{student.attendance}</td>
+                                                <td style={{ padding: '1rem', color: '#1e293b', fontWeight: '700', fontSize: '0.9rem' }}>{student.gpa || 'Not recorded'}</td>
+                                                <td style={{ padding: '1rem', color: '#64748b', fontSize: '0.9rem' }}>{student.attendance || 'Not connected'}</td>
                                                 <td style={{ padding: '1rem' }}>
                                                     <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                                                         {student.factors.map((factor, i) => (
@@ -337,8 +333,8 @@ const FacultyDashboard = ({ onBack }) => {
                     </div>
                 ) : (
                     <div style={{ display: 'flex', flexDirection: window.innerWidth <= 1024 ? 'column' : 'row', gap: '2rem' }}>
-                        {/* Calendar Sidebar */}
-                        <div style={{ background: 'white', padding: '1.5rem', borderRadius: '16px', border: '1px solid #e2e8f0', height: 'fit-content', width: window.innerWidth <= 1024 ? '100%' : '300px' }}>
+                        {/* Calendar Sidebar: a fixed picture of a month, so only shown with sample data */}
+                        {isSample && <div style={{ background: 'white', padding: '1.5rem', borderRadius: '16px', border: '1px solid #e2e8f0', height: 'fit-content', width: window.innerWidth <= 1024 ? '100%' : '300px' }}>
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
                                 <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: '800' }}>Schedule</h3>
                                 <button style={{ border: 'none', background: 'none', color: '#4f46e5', fontWeight: '700', fontSize: '0.8rem', cursor: 'pointer' }}>MARCH 2026</button>
@@ -386,7 +382,7 @@ const FacultyDashboard = ({ onBack }) => {
                             <button style={{ width: '100%', marginTop: '1.5rem', padding: '0.75rem', border: '1px solid #e2e8f0', background: 'white', color: '#1e293b', borderRadius: '12px', fontWeight: '700', fontSize: '0.9rem', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
                                 <Calendar size={18} /> Sync Calendar
                             </button>
-                        </div>
+                        </div>}
 
                         {/* Appointments List */}
                         <div style={{ background: 'white', borderRadius: '16px', border: '1px solid #e2e8f0', padding: window.innerWidth <= 768 ? '1.25rem' : '2rem', flex: 1 }}>
@@ -406,6 +402,7 @@ const FacultyDashboard = ({ onBack }) => {
                             </div>
 
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                                {appointments.length === 0 && <p style={{ color: '#64748b' }}>No appointments yet.</p>}
                                 {appointments.map(apt => (
                                     <div key={apt.id} style={{ 
                                         display: 'flex', 
@@ -444,7 +441,7 @@ const FacultyDashboard = ({ onBack }) => {
                     </div>
 
                 )}
-            </motion.div>
+            </motion.div>}
 
             {/* Signal Modal */}
             <AnimatePresence>
@@ -473,10 +470,10 @@ const FacultyDashboard = ({ onBack }) => {
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
                                     {/* Student Context */}
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '1rem', background: '#f8fafc', borderRadius: '8px' }}>
-                                        <img src={selectedStudent?.img} style={{ width: '40px', height: '40px', borderRadius: '50%' }} />
+                                        <Initial name={selectedStudent?.name} size="40px" />
                                         <div>
                                             <div style={{ fontWeight: '700', color: '#334155' }}>{selectedStudent?.name}</div>
-                                            <div style={{ fontSize: '0.85rem', color: '#64748b' }}>GPA: {selectedStudent?.gpa} • Attendance: {selectedStudent?.attendance}</div>
+                                            <div style={{ fontSize: '0.85rem', color: '#64748b' }}>GPA: {selectedStudent?.gpa || 'not recorded'} • Attendance: {selectedStudent?.attendance || 'not connected'}</div>
                                         </div>
                                     </div>
 

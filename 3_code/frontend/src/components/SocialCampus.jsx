@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Users, GraduationCap, ShoppingBag, Plus, BookOpen, MapPin, Calendar, Search, ChevronLeft } from 'lucide-react';
 import { motion } from 'framer-motion';
 import api from '../api';
+import { SampleNotice } from './SampleNotice';
 
 // Demo data so Social Campus never looks empty
 const DEMO_STUDY_GROUPS = [
@@ -137,6 +138,7 @@ const SocialCampus = ({ onBack }) => {
                 </div>
             </header>
 
+            {!loading && (activeTab === 'study' ? studyGroups === DEMO_STUDY_GROUPS : activeTab === 'mentors' ? mentors === DEMO_MENTORS : marketItems === DEMO_MARKET_ITEMS) && <div style={{ marginBottom: '1.5rem' }}><SampleNotice>Nothing has been posted here yet, so these listings are examples.</SampleNotice></div>}
             {/* Tabs */}
             <div style={{ display: 'flex', gap: '1rem', marginBottom: '2rem', borderBottom: '1px solid #e2e8f0' }}>
                 <TabButton active={activeTab === 'study'} onClick={() => setActiveTab('study')} icon={Users} label="Study Groups" />

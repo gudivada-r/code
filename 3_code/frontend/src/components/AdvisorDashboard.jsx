@@ -6,72 +6,68 @@ import {
     Plus, Filter, Mail, Phone, MapPin, ChevronLeft, Briefcase, Send
 } from 'lucide-react';
 import api from '../api';
+import { SampleNotice, SampleTag, LoadError } from './SampleNotice';
+
+// Made-up rows for an account with no students yet. Shown only with <SampleNotice />.
+const SAMPLE_STUDENTS = [
+    { id: 101, name: 'Jordan Miller', major: 'Computer and IT', gpa: 3.2, risk: 'low', last_met: '2 weeks ago' },
+    { id: 102, name: 'Sarah Thompson', major: 'Nursing', gpa: 2.4, risk: 'medium', last_met: 'Never' },
+    { id: 103, name: 'Alex Rivera', major: 'Business', gpa: 1.8, risk: 'high', last_met: '1 month ago', alert: 'Low GPA' },
+    { id: 104, name: 'Chloe Baker', major: 'General Studies', gpa: 3.9, risk: 'low', last_met: 'Yesterday' },
+];
+const SAMPLE_APPOINTMENTS = [
+    { time: '10:00 AM', student: 'Jordan Miller', type: 'Planning', status: 'Ready' },
+    { time: '11:15 AM', student: 'Alex Rivera', type: 'Academic recovery', status: 'Critical' },
+];
+const SAMPLE_MIGRATIONS = [
+    { id: 1, name: 'Daniel Garrett', SID: '5f5b4c3a', prediction: '85% to Business', indicator: 'MKTG 101, ACCT 202', risk: 'high' },
+    { id: 2, name: 'Alex Johnson', SID: '82ed15f9', prediction: '60% to Computer and IT', indicator: 'CS 101, MATH 201', risk: 'medium' },
+];
 
 const AdvisorDashboard = ({ onBack }) => {
     const [activeTab, setActiveTab] = useState('students'); // 'students', 'appointments', 'cases'
-    const [loading, setLoading] = useState(false);
     const [students, setStudents] = useState([]);
     const [appointments, setAppointments] = useState([]);
-    const [isLoading, setIsLoading] = useState(true);
+    const [source, setSource] = useState('loading'); // 'loading' | 'error' | 'live' | 'sample'
+    const isSample = source === 'sample';
     const [migrations, setMigrations] = useState([]);
     const [selectedAppointment, setSelectedAppointment] = useState(null);
 
-    useEffect(() => {
-        const fetchAdvisorData = async () => {
-            setLoading(true);
-            try {
-                const [studRes, apptRes, migRes] = await Promise.all([
-                    api.get('/api/advisor/students'),
-                    api.get('/api/advisor/appointments'),
-                    api.get('/api/dean/migration-tracker')
-                ]);
-                setStudents(studRes.data);
-                setAppointments(apptRes.data);
-                if (migRes.data && migRes.data.data) {
-                    const formatted = migRes.data.data.map(m => ({
-                        id: m.id,
-                        name: m.student_name,
-                        SID: m.student_id,
-                        prediction: m.prediction,
-                        indicator: m.out_courses,
-                        risk: m.severity.toLowerCase()
-                    }));
-                    setMigrations(formatted);
-                } else {
-                    setMigrations([]);
-                }
-            } catch (err) {
-                console.error("Advisor Data Fetch Failed:", err);
-                
-                // Fallback for Demo Integrity
-                const mockStuds = [
-                    { id: 101, name: 'Jordan Miller', major: 'CompSci', gpa: 3.2, risk: 'low', last_met: "2w ago" },
-                    { id: 102, name: 'Sarah Thompson', major: 'Nursing', gpa: 2.4, risk: 'medium', last_met: "Never" },
-                    { id: 103, name: 'Alex Rivera', major: 'Business', gpa: 1.8, risk: 'high', last_met: "1mo ago", alert: "Low GPA" },
-                    { id: 104, name: 'Chloe Baker', major: 'Engineering', gpa: 3.9, risk: 'low', last_met: "1d ago" },
-                    { id: 105, name: 'Ethan Hunt', major: 'Pre-Law', gpa: 2.1, risk: 'medium', last_met: "3d ago", alert: "Hold Active" },
-                    { id: 106, name: 'Zoe Madison', major: 'Marketing', gpa: 3.5, risk: 'low', last_met: "1w ago" },
-                ];
-                const mockAppts = [
-                    { time: "10:00 AM", student: "Jordan Miller", type: "Planning", status: "Ready" },
-                    { time: "11:15 AM", student: "Alex Rivera", type: "Academy Recovery", status: "Critical" },
-                    { time: "1:30 PM", student: "Sarah Thompson", type: "Career Advising", status: "Waiting" },
-                    { time: "3:00 PM", student: "Ethan Hunt", type: "Degree Audit", status: "Action Req" },
-                ];
-                setStudents(mockStuds);
-                setAppointments(mockAppts);
-                setMigrations([
-                    { id: 1, name: "Daniel Garrett", SID: "5f5b4c3a", prediction: "85% to Business", indicator: "MKTG 101, ACCT 202", risk: "high" },
-                    { id: 2, name: "Alex Johnson", SID: "82ed15f9", prediction: "60% to CS", indicator: "CS 101, MATH 201", risk: "medium" },
-                    { id: 3, name: "Sarah Miller", SID: "49b9d06e", prediction: "92% to Art History", indicator: "ART 205, HIST 101", risk: "critical" },
-                    { id: 4, name: "Kevin Vang", SID: "123a45b6", prediction: "78% to Engineering", indicator: "PHYS 211, ENGR 101", risk: "high" }
-                ]);
-            } finally {
-                setIsLoading(false);
+    const fetchAdvisorData = async () => {
+        setSource('loading');
+        try {
+            const { data } = await api.get('/api/advisor/students');
+            if (data.length === 0) {
+                setStudents(SAMPLE_STUDENTS);
+                setAppointments(SAMPLE_APPOINTMENTS);
+                setMigrations(SAMPLE_MIGRATIONS);
+                setSource('sample');
+                return;
             }
-        };
-        fetchAdvisorData();
-    }, []);
+            // These two are extras: an advisor may not have access to both, and the student list still works without them
+            const [apptRes, migRes] = await Promise.all([
+                api.get('/api/advisor/appointments').catch(() => null),
+                api.get('/api/dean/migration-tracker').catch(() => null)
+            ]);
+            setStudents(data);
+            setAppointments(apptRes?.data || []);
+            setMigrations((migRes?.data?.data || []).map(m => ({
+                id: m.id,
+                name: m.student_name,
+                SID: m.student_id,
+                prediction: m.prediction,
+                indicator: m.out_courses,
+                risk: m.severity.toLowerCase()
+            })));
+            setSource('live');
+        } catch (err) {
+            console.error("Advisor Data Fetch Failed:", err);
+            setSource('error');
+        }
+    };
+    useEffect(() => { fetchAdvisorData(); }, []);
+
+    const highRisk = students.filter(s => s.risk === 'high').length;
 
     return (
         <div style={{ maxWidth: '1400px', margin: '0 auto', width: '100%' }}>
@@ -108,7 +104,7 @@ const AdvisorDashboard = ({ onBack }) => {
                     )}
                     <div>
                         <h1 style={{ fontSize: window.innerWidth <= 768 ? '1.5rem' : '2.2rem', fontWeight: '900', color: '#1e293b', margin: 0, letterSpacing: '-0.025em', lineHeight: 1.1 }}>Advisor Center</h1>
-                        <p style={{ color: '#64748b', fontSize: '0.9rem', margin: '0.25rem 0 0 0' }}>Managing 142 success cases.</p>
+                        <p style={{ color: '#64748b', fontSize: '0.9rem', margin: '0.25rem 0 0 0' }}>Your students and meetings.</p>
                     </div>
                 </div>
                 
@@ -119,12 +115,16 @@ const AdvisorDashboard = ({ onBack }) => {
                 </div>
             </div>
 
+            {source === 'loading' && <p role="status" style={{ color: '#64748b' }}>Loading your students…</p>}
+            {source === 'error' && <LoadError onRetry={fetchAdvisorData} />}
+            {isSample && <div style={{ marginBottom: '1.5rem' }}><SampleNotice>No students are connected yet, so these students and meetings are examples.</SampleNotice></div>}
+
+            {(isSample || source === 'live') && <>
             {/* Quick Stats */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: '1rem', marginBottom: '2.5rem' }}>
-                <QuickStat label="Meetings" value={appointments.length} icon={Calendar} color="#4f46e5" />
-                <QuickStat label="At-Risk Alerts" value="12" icon={AlertTriangle} color="#ef4444" />
-                <QuickStat label="Cases Fixed" value="48" icon={CheckCircle} color="#10b981" />
-                <QuickStat label="Graduation" value="18" icon={Users} color="#f59e0b" />
+                <QuickStat label="Students" value={students.length} icon={Users} color="#4f46e5" />
+                <QuickStat label="At high risk" value={highRisk} icon={AlertTriangle} color="#ef4444" />
+                <QuickStat label="Meetings" value={appointments.length} icon={Calendar} color="#10b981" />
             </div>
 
             {/* Main Tabs */}
@@ -141,9 +141,8 @@ const AdvisorDashboard = ({ onBack }) => {
             }}>
                 <Tab active={activeTab === 'students'} onClick={() => setActiveTab('students')} label="Students" count={students.length} />
                 <Tab active={activeTab === 'migration'} onClick={() => setActiveTab('migration')} label="Migration" count={migrations.length} />
-                <Tab active={activeTab === 'career'} onClick={() => setActiveTab('career')} label="Career Outreach" count="3" />
+                <Tab active={activeTab === 'career'} onClick={() => setActiveTab('career')} label="Career Outreach" />
                 <Tab active={activeTab === 'appointments'} onClick={() => setActiveTab('appointments')} label="Schedule" count={appointments.length} />
-                <Tab active={activeTab === 'cases'} onClick={() => setActiveTab('cases')} label="Cases" count="4" />
             </div>
 
             {/* Tab Content */}
@@ -192,16 +191,16 @@ const AdvisorDashboard = ({ onBack }) => {
                                                 </div>
                                                 <div>
                                                     <div style={{ fontWeight: '800', color: '#1e293b' }}>{student.name}</div>
-                                                    <div style={{ fontSize: '0.75rem', color: '#94a3b8' }}>ID: {student.id}934</div>
+                                                    <div style={{ fontSize: '0.75rem', color: '#94a3b8' }}>ID: {student.id}</div>
                                                 </div>
                                             </div>
                                         </td>
                                         <td style={{ padding: '1.25rem 1.5rem', fontWeight: '600', color: '#475569' }}>{student.major}</td>
                                         <td style={{ padding: '1.25rem 1.5rem' }}>
                                             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                                <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: student.risk === 'low' ? '#10b981' : student.risk === 'medium' ? '#f59e0b' : '#ef4444' }}></div>
-                                                <span style={{ fontWeight: '700', color: student.risk === 'low' ? '#059669' : student.risk === 'medium' ? '#d97706' : '#dc2626' }}>
-                                                    {student.gpa.toFixed(1)} GPA
+                                                <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: student.risk === 'unknown' ? '#94a3b8' : student.risk === 'low' ? '#10b981' : student.risk === 'medium' ? '#f59e0b' : '#ef4444' }}></div>
+                                                <span style={{ fontWeight: '700', color: student.risk === 'unknown' ? '#64748b' : student.risk === 'low' ? '#059669' : student.risk === 'medium' ? '#d97706' : '#dc2626' }}>
+                                                    {student.gpa ? `${student.gpa.toFixed(1)} GPA` : 'No GPA recorded'}
                                                 </span>
                                                 {student.alert && (
                                                     <span style={{ fontSize: '0.7rem', background: '#fee2e2', color: '#dc2626', padding: '2px 8px', borderRadius: '10px', fontWeight: '800' }}>{student.alert}</span>
@@ -274,7 +273,7 @@ const AdvisorDashboard = ({ onBack }) => {
                     <div style={{ background: 'white', borderRadius: '24px', border: '1px solid #e2e8f0', overflow: 'hidden', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.05)' }}>
                          <div style={{ padding: '1.5rem', borderBottom: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                             <div>
-                                <h3 style={{ fontSize: '1.25rem', fontWeight: '900', color: '#1e293b', margin: '0 0 0.25rem 0' }}>Career Counseling Tracker</h3>
+                                <h3 style={{ fontSize: '1.25rem', fontWeight: '900', color: '#1e293b', margin: '0 0 0.25rem 0' }}>Career Counseling Tracker <SampleTag /></h3>
                                 <p style={{ margin: 0, color: '#64748b', fontSize: '0.85rem' }}>Track placements, internships, and initiate targeted SMS/Email nudges.</p>
                             </div>
                             <button style={{ background: '#ec4899', color: 'white', border: 'none', padding: '10px 16px', borderRadius: '12px', fontWeight: '800', display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.85rem' }}>
@@ -336,10 +335,10 @@ const AdvisorDashboard = ({ onBack }) => {
                         <div style={{ background: 'white', borderRadius: '24px', padding: window.innerWidth <= 768 ? '1.25rem' : '2rem', border: '1px solid #e2e8f0', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.05)', flex: 1.2 }}>
                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: window.innerWidth <= 768 ? 'flex-start' : 'center', marginBottom: '2rem', flexDirection: window.innerWidth <= 768 ? 'column' : 'row', gap: '0.5rem' }}>
                                 <h3 style={{ fontSize: '1.5rem', fontWeight: '900', color: '#1e293b', margin: 0 }}>Schedule</h3>
-                                <span style={{ fontWeight: '800', color: '#64748b', fontSize: '0.9rem' }}>March 26, 2026</span>
                              </div>
                              
                              <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                                {appointments.length === 0 && <p style={{ color: '#64748b' }}>No meetings scheduled.</p>}
                                 {appointments.map((app, idx) => (
                                     <div key={idx} style={{ display: 'flex', gap: '1rem', padding: '1.5rem', background: '#f8fafc', borderRadius: '20px', border: '1px solid #e2e8f0', position: 'relative' }}>
                                         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: '80px', borderRight: '1px solid #e2e8f0', paddingRight: '1rem' }}>
@@ -366,7 +365,7 @@ const AdvisorDashboard = ({ onBack }) => {
                                                 {/* Pre-Meeting Notes */}
                                                 <div style={{ flex: 1, background: 'white', padding: '1.25rem', borderRadius: '12px', border: '1px solid #e2e8f0', boxShadow: '0 1px 2px rgba(0,0,0,0.02)' }}>
                                                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '0.75rem', fontWeight: '800', color: '#1e293b', fontSize: '0.95rem' }}>
-                                                        <AlertTriangle size={16} color="#f59e0b" /> Pre-Meeting AI Notes
+                                                        <AlertTriangle size={16} color="#f59e0b" /> Meeting notes <SampleTag />
                                                     </div>
                                                     <ul style={{ margin: 0, paddingLeft: '1.2rem', color: '#475569', fontSize: '0.85rem', lineHeight: 1.6, fontWeight: '500' }}>
                                                         <li>Student requested help with {app.type.toLowerCase()}.</li>
@@ -378,7 +377,7 @@ const AdvisorDashboard = ({ onBack }) => {
                                                 {/* Advising Scripts */}
                                                 <div style={{ flex: 1, background: '#eef2ff', padding: '1.25rem', borderRadius: '12px', border: '1px solid #c7d2fe' }}>
                                                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '0.75rem', fontWeight: '800', color: '#4f46e5', fontSize: '0.95rem' }}>
-                                                        <MessageSquare size={16} /> Recommended Script
+                                                        <MessageSquare size={16} /> Suggested opening <SampleTag />
                                                     </div>
                                                     <p style={{ margin: 0, color: '#4338ca', fontSize: '0.85rem', lineHeight: 1.6, fontStyle: 'italic', fontWeight: '500' }}>
                                                         "Hi {app.student.split(' ')[0]}, I wanted to review your {app.type.toLowerCase()} today. I noticed you might be facing some challenges recently. Our priority is your success—how can we best support your current workload?"
@@ -395,7 +394,7 @@ const AdvisorDashboard = ({ onBack }) => {
                              <div style={{ background: '#0f172a', borderRadius: '24px', padding: '2rem', color: 'white' }}>
                                 <h4 style={{ margin: '0 0 1.5rem 0', fontWeight: '800', letterSpacing: '1px', textTransform: 'uppercase', fontSize: '0.8rem', opacity: 0.7 }}>Aura Insight</h4>
                                 <p style={{ fontSize: '1.15rem', lineHeight: 1.6, fontWeight: '500' }}>
-                                    3 students you haven't seen this semester are currently in the "High Risk" category due to mid-term exam signals.
+                                    {highRisk === 0 ? 'None of your students are at high risk right now.' : `${highRisk} of your students ${highRisk === 1 ? 'is' : 'are'} at high risk because of a low GPA.`}
                                 </p>
                                 <button style={{ width: '100%', marginTop: '1.5rem', padding: '1rem', background: '#4f46e5', border: 'none', borderRadius: '12px', color: 'white', fontWeight: '700', cursor: 'pointer' }}>
                                     Batch Notify via Aura
@@ -403,7 +402,7 @@ const AdvisorDashboard = ({ onBack }) => {
                              </div>
 
                              <div style={{ background: 'white', borderRadius: '24px', padding: '2rem', border: '1px solid #e2e8f0', flex: 1 }}>
-                                <h4 style={{ margin: '0 0 1.5rem 0', fontWeight: '800', color: '#1e293b' }}>Upcoming Deadlines</h4>
+                                <h4 style={{ margin: '0 0 1.5rem 0', fontWeight: '800', color: '#1e293b' }}>Upcoming Deadlines <SampleTag /></h4>
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
                                     <DeadlineItem date="Mar 28" title="Mid-term Deficiency Submissions" desc="All D/F signals must be entered for freshman." />
                                     <DeadlineItem date="Apr 02" title="Graduation Application Deadline" desc="Final check for Spring candidates." />
@@ -414,6 +413,7 @@ const AdvisorDashboard = ({ onBack }) => {
                     </div>
                 )}
             </motion.div>
+            </>}
         </div>
     );
 };

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Target, Search, FileText, CheckCircle, TrendingUp, AlertCircle, Calendar, Bot, Zap, Building } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { SampleNotice } from './SampleNotice';
 
 const MarketIntelligence = () => {
     const [activeTab, setActiveTab] = useState('competitors'); // 'competitors' | 'grants'
@@ -11,6 +12,8 @@ const MarketIntelligence = () => {
                 <h1 style={{ fontSize: '2rem', fontWeight: '800', color: '#1e293b', margin: '0 0 0.5rem 0' }}>Strategic Intelligence</h1>
                 <p style={{ color: '#64748b', margin: 0, fontSize: '1.1rem' }}>Market competition tracking and EdTech grant opportunities.</p>
             </div>
+
+            <div style={{ marginBottom: '1.5rem' }}><SampleNotice>The colleges, contracts and grants on this page are examples.</SampleNotice></div>
 
             <div style={{ display: 'flex', gap: '1rem', marginBottom: '2rem' }}>
                 <button

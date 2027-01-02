@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { ChevronLeft, Target, TrendingUp, DollarSign, Briefcase, Zap, Star, ShieldCheck } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { SampleNotice } from './SampleNotice';
 
 const CareerMapper = ({ onBack }) => {
     const [courses, setCourses] = useState([]);
@@ -84,6 +85,7 @@ const CareerMapper = ({ onBack }) => {
 
     return (
         <div style={{ padding: '1rem', minHeight: '100%', background: '#f8fafc' }}>
+            <div style={{ marginBottom: '1.5rem' }}><SampleNotice>The courses, jobs and salaries on this page are examples.</SampleNotice></div>
             <header style={{ marginBottom: '2.5rem', display: 'flex', alignItems: 'center', gap: '1.5rem' }}>
                 {onBack && (
                     <button

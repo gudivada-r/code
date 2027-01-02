@@ -3,6 +3,7 @@ import { Upload, Calendar, Check, X, Loader2, ScanLine, ChevronLeft } from 'luci
 
 import { motion, AnimatePresence } from 'framer-motion';
 import api from '../api';
+import { SampleNotice } from './SampleNotice';
 import AiConsentModal from './AiConsentModal';
 
 const SyllabusScanner = ({ onBack }) => {
@@ -108,6 +109,7 @@ const SyllabusScanner = ({ onBack }) => {
 
     return (
         <div style={{ maxWidth: '800px', margin: '0 auto', padding: '1rem' }}>
+            {events.length > 0 && !confirmed && <div style={{ marginBottom: '1.5rem' }}><SampleNotice>Aura does not read your file yet. These dates are examples, not dates from your syllabus.</SampleNotice></div>}
             {/* Header */}
             <div style={{ marginBottom: '2rem', display: 'flex', alignItems: 'center', gap: '1rem' }}>
                 {onBack && (

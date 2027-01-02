@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Book, CheckCircle, Circle, AlertCircle, Calendar, ChevronRight, Wand2, Download, Trash2, Plus, ChevronLeft, RefreshCcw, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import api from '../api';
+import { SampleNotice } from './SampleNotice';
 
 const SubstitutionModal = ({ course, onClose, onSubstitute }) => {
     const [loading, setLoading] = useState(true);
@@ -171,6 +172,7 @@ const DegreeRoadmap = ({ onBack }) => {
 
     return (
         <div style={{ height: '100%', display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+            <div style={{ marginBottom: '1.5rem' }}><SampleNotice>Your degree plan is not connected yet, so the required courses shown are an example. Courses you added are yours.</SampleNotice></div>
             {/* Header */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>

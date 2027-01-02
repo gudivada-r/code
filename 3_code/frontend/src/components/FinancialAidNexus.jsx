@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import ScholarshipMatcher from './ScholarshipMatcher';
 import api from '../api';
+import { SampleNotice } from './SampleNotice';
 
 const FinancialAidNexus = ({ onNavigate, onBack }) => {
     const [activeTab, setActiveTab] = useState('overview');
@@ -83,10 +84,10 @@ const FinancialAidNexus = ({ onNavigate, onBack }) => {
     ];
 
     const dataSourceBadge = summaryData.source === 'live'
-        ? { label: 'Live EdNex Data', color: '#10b981', bg: '#d1fae5', icon: Database }
+        ? { label: 'From your records', color: '#10b981', bg: '#d1fae5', icon: Database }
         : summaryData.source === 'loading'
         ? { label: 'Loading...', color: '#6366f1', bg: '#ede9fe', icon: Database }
-        : { label: 'Estimated', color: '#f59e0b', bg: '#fef3c7', icon: AlertCircle };
+        : { label: 'Sample', color: '#f59e0b', bg: '#fef3c7', icon: AlertCircle };
 
 
     const renderOverview = () => (
@@ -107,14 +108,6 @@ const FinancialAidNexus = ({ onNavigate, onBack }) => {
                     <div style={{ fontSize: '2.5rem', fontWeight: '800', color: '#10b981' }}>${summaryData.aidDisbursed.toLocaleString()}</div>
                     <div style={{ fontSize: '0.9rem', color: '#64748b', marginTop: '0.5rem' }}>
                         + ${summaryData.pendingAid.toLocaleString()} pending disbursement
-                    </div>
-                </div>
-
-                <div className="card-white">
-                    <div style={{ color: '#64748b', fontSize: '0.9rem', marginBottom: '0.5rem' }}>Spending (This Semester)</div>
-                    <div style={{ fontSize: '2.5rem', fontWeight: '800', color: '#f59e0b' }}>$684.50</div>
-                    <div style={{ fontSize: '0.9rem', color: '#64748b', marginTop: '0.5rem' }}>
-                        Books, Supplies, & Dining
                     </div>
                 </div>
             </div>
@@ -331,6 +324,7 @@ const FinancialAidNexus = ({ onNavigate, onBack }) => {
                 </div>
             </div>
 
+            {['estimated', 'fallback', 'error'].includes(summaryData.source) && (activeTab === 'overview' || activeTab === 'tuition' || activeTab === 'aid') && <div style={{ marginBottom: '1.5rem' }}><SampleNotice>Your account is not connected to the billing office, so these balances, payments and awards are examples. You do not owe these amounts.</SampleNotice></div>}
             {/* Navigation Tabs */}
             <div style={{ display: 'flex', gap: '1rem', marginBottom: '2rem', flexWrap: 'wrap' }}>
                 {tabs.map((tab) => (

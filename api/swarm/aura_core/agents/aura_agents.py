@@ -88,7 +88,7 @@ def run_aura_core_query(query: str, student_email: str):
         asyncio.set_event_loop(loop)
     return loop.run_until_complete(run_aura_core_query_async(query, student_email))
 
-async def run_aura_core_query_async(query: str, student_email: str):
+async def run_aura_core_query_async(query: str, student_email: str, facts: str = None):
     """
     Lightweight Swarm Orchestrator (Replaces heavy AutoGen).
     Reduces bundle size by ~600MB while maintaining core logic.
@@ -122,7 +122,8 @@ async def run_aura_core_query_async(query: str, student_email: str):
             f"Specialist Contexts available:\n{all_specialist_info}\n\n"
             "INSTRUCTIONS:\n"
             "1. Analyze the query and student context.\n"
-            "2. If you need data, simulate the search yourself using the knowledge of modules: [mod01_profiles, mod04_courses, mod08_aid].\n"
+            "2. You cannot look up records. Never invent or estimate figures, names, grades, balances or dates. "
+            "If the answer needs a record you were not given, say plainly that Aura does not have that data yet.\n"
             "3. Return a clean JSON response: {\"final_answer\": \"...\", \"action_items\": [...], \"routing_reason\": \"...\"}\n"
             "DO NOT reveal technical errors or tracebacks. If rate limited, apologize politely."
         )
@@ -140,7 +141,11 @@ async def run_aura_core_query_async(query: str, student_email: str):
         max_retries = 2
         for attempt in range(max_retries + 1):
             try:
-                raw_response = await master.chat(f"User Query: {query}\nStudent context: {student_email}")
+                who = (
+                    "The user is a college leader, not a student. Answer questions about their college only from "
+                    f"these facts:\n{facts}" if facts else f"Student context: {student_email}"
+                )
+                raw_response = await master.chat(f"User Query: {query}\n{who}")
                 result = extract_json(raw_response)
                 
                 duration = time.time() - start_time
@@ -176,6 +181,7 @@ async def run_aura_core_query_async(query: str, student_email: str):
         return {
             "status": "success", 
             "answer": msg,
+            "failed": True,
             "routing_reason": reason,
             "action_items": ["Try again in 30 seconds", "Contact support if persists"]
         }
