@@ -3,6 +3,9 @@ import { Mic, Square, FileAudio, FileText, Check, Loader2, Bookmark, BookmarkChe
 import { motion, AnimatePresence } from 'framer-motion';
 import api from '../api';
 import AiConsentModal from './AiConsentModal';
+import StudyError from './StudyError';
+import { PART_SECONDS, transcribeLecture } from './lectureAudio';
+import { hasAiConsent, studyError } from './studyFiles';
 
 const LectureVoiceNotes = ({ onNavigate, onBack }) => {
     const [isRecording, setIsRecording] = useState(false);
@@ -18,11 +21,10 @@ const LectureVoiceNotes = ({ onNavigate, onBack }) => {
     const [professorName, setProfessorName] = useState('');
     const [history, setHistory] = useState([]);
     const [searchQuery, setSearchQuery] = useState('');
-    const [isSyncingToDrive, setIsSyncingToDrive] = useState(false);
-    const [driveSynced, setDriveSynced] = useState(false);
+    const [error, setError] = useState('');
+    const [progress, setProgress] = useState('');
     const [selectedNote, setSelectedNote] = useState(null);
     const [showHistory, setShowHistory] = useState(false);
-    const [hasConsented, setHasConsented] = useState(localStorage.getItem('aura_ai_consent') === 'true');
     const [showConsentModal, setShowConsentModal] = useState(false);
 
     const languages = [
@@ -31,7 +33,6 @@ const LectureVoiceNotes = ({ onNavigate, onBack }) => {
     ];
 
     const mediaRecorderRef = useRef(null);
-    const chunksRef = useRef([]);
     const timerRef = useRef(null);
     const fileInputRef = useRef(null);
 
@@ -53,6 +54,7 @@ const LectureVoiceNotes = ({ onNavigate, onBack }) => {
         if (file) {
             setAudioBlob(file);
             setRecordingTime(0);
+            setError('');
         }
     };
 
@@ -66,7 +68,8 @@ const LectureVoiceNotes = ({ onNavigate, onBack }) => {
     const getMicrophones = async () => {
         try {
             // Request permission first to ensure labels are available
-            await navigator.mediaDevices.getUserMedia({ audio: true });
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            stream.getTracks().forEach(track => track.stop()); // don't leave the microphone on
             const devices = await navigator.mediaDevices.enumerateDevices();
             const audioInputs = devices.filter(device => device.kind === 'audioinput');
             setAvailableMics(audioInputs);
@@ -111,33 +114,44 @@ const LectureVoiceNotes = ({ onNavigate, onBack }) => {
 
             // Detect supported mime type for iOS compatibility
             const mimeType = getSupportedMimeType();
-            const options = mimeType ? { mimeType } : undefined;
+            // Speech stays clear at 32 kbps, and an hour is then about 15 MB.
+            const options = { audioBitsPerSecond: 32000, ...(mimeType && { mimeType }) };
 
-            mediaRecorderRef.current = new MediaRecorder(stream, options);
-            chunksRef.current = [];
-
-            mediaRecorderRef.current.ondataavailable = (e) => {
-                if (e.data.size > 0) {
-                    chunksRef.current.push(e.data);
-                }
+            // A long lecture is recorded as several complete pieces (see lectureAudio.js)
+            const parts = [];
+            let partNumber = 1;
+            const startPart = () => {
+                const recorder = new MediaRecorder(stream, options);
+                const chunks = [];
+                recorder.ondataavailable = (e) => {
+                    if (e.data.size > 0) chunks.push(e.data);
+                };
+                recorder.onstop = () => {
+                    if (chunks.length) parts.push(new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }));
+                    if (mediaRecorderRef.current === recorder) { // the last piece
+                        setAudioBlob([...parts]);
+                        stream.getTracks().forEach(track => track.stop());
+                    }
+                };
+                const previous = mediaRecorderRef.current;
+                mediaRecorderRef.current = recorder;
+                if (previous?.state === 'recording') previous.stop();
+                recorder.start();
             };
-
-            mediaRecorderRef.current.onstop = () => {
-                // Use the actual mime type of the recorder
-                const blobType = mediaRecorderRef.current.mimeType || 'audio/webm';
-                const blob = new Blob(chunksRef.current, { type: blobType });
-                setAudioBlob(blob);
-                const tracks = stream.getTracks();
-                tracks.forEach(track => track.stop());
-            };
-
-            mediaRecorderRef.current.start();
+            startPart();
             setIsRecording(true);
             setResult(null);
+            setError('');
 
             setRecordingTime(0);
+            const startedAt = Date.now(); // timers slow down when the tab is in the background
             timerRef.current = setInterval(() => {
-                setRecordingTime(prev => prev + 1);
+                const seconds = Math.floor((Date.now() - startedAt) / 1000);
+                setRecordingTime(seconds);
+                if (seconds >= partNumber * PART_SECONDS) {
+                    partNumber++;
+                    startPart();
+                }
             }, 1000);
 
         } catch (err) {
@@ -155,35 +169,23 @@ const LectureVoiceNotes = ({ onNavigate, onBack }) => {
     };
 
     const handleTranscribe = async () => {
-        if (!hasConsented) {
+        if (!hasAiConsent()) {
             setShowConsentModal(true);
             return;
         }
 
         if (!audioBlob) return;
         setProcessing(true);
-
-        const formData = new FormData();
-        const extension = audioBlob.type.includes('mp4') ? 'm4a' : 'webm';
-        formData.append('file', audioBlob, `recording.${extension}`);
-        formData.append('language', targetLanguage);
+        setError('');
 
         try {
-            const res = await api.post('/api/ai/transcribe', formData, {
-                headers: { 'Content-Type': 'multipart/form-data' }
-            });
-            setResult(res.data);
+            setResult(await transcribeLecture(audioBlob, targetLanguage, (done, total) => setProgress(done === total ? ' (writing the summary)' : total > 1 ? ` (${done} of ${total} parts done)` : '...')));
             setShowSaveDialog(true); // Show save dialog after transcription
-        } catch (error) {
-            console.error("Transcription failed", error);
-            const fallback = {
-                transcript: `Demo Transcript (${targetLanguage}): The API call failed, but here is what it would look like.`,
-                summary: [`Topic: Demo (${targetLanguage})`, "Key Point: This is a fallback"]
-            };
-            setResult(fallback);
-            setShowSaveDialog(true);
+        } catch (err) {
+            setError(studyError(err));
         } finally {
             setProcessing(false);
+            setProgress('');
         }
     };
 
@@ -207,22 +209,10 @@ const LectureVoiceNotes = ({ onNavigate, onBack }) => {
             setCourseName('');
             setProfessorName('');
             fetchHistory(); // Refresh history
-            
-            // Auto-trigger sync simulation
-            handleSyncDrive();
         } catch (error) {
             console.error("Failed to save note", error);
             alert('Failed to save note');
         }
-    };
-
-    const handleSyncDrive = async () => {
-        setIsSyncingToDrive(true);
-        // Simulation of Google Drive Upload
-        await new Promise(resolve => setTimeout(resolve, 2000));
-        setIsSyncingToDrive(false);
-        setDriveSynced(true);
-        setTimeout(() => setDriveSynced(false), 5000);
     };
 
     const toggleBookmark = async (noteId) => {
@@ -388,26 +378,6 @@ const LectureVoiceNotes = ({ onNavigate, onBack }) => {
                                 >
                                     Generate Flashcards
                                 </button>
-                                <button
-                                    onClick={handleSyncDrive}
-                                    disabled={isSyncingToDrive}
-                                    style={{ 
-                                        padding: '0.5rem 1rem', 
-                                        background: driveSynced ? '#10b981' : '#4285F4', 
-                                        color: 'white', 
-                                        border: 'none', 
-                                        borderRadius: '6px', 
-                                        cursor: 'pointer', 
-                                        fontWeight: '600', 
-                                        fontSize: '0.85rem',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        gap: '6px'
-                                    }}
-                                >
-                                    {isSyncingToDrive ? <Loader2 size={14} className="spin" /> : driveSynced ? <Check size={14} /> : <img src="https://upload.wikimedia.org/wikipedia/commons/d/da/Google_Drive_logo.png" style={{ width: '14px' }} alt="Drive" />}
-                                    {isSyncingToDrive ? 'Syncing...' : driveSynced ? 'Synced to Drive' : 'Sync to Drive'}
-                                </button>
                                 <button onClick={() => setSelectedNote(null)} style={{ background: 'transparent', border: 'none', color: '#64748b', cursor: 'pointer', textDecoration: 'underline' }}>
                                     Close
                                 </button>
@@ -553,7 +523,7 @@ const LectureVoiceNotes = ({ onNavigate, onBack }) => {
                                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1.5rem' }}>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: '#64748b' }}>
                                         <FileAudio size={24} />
-                                        <span>Recording Saved ({formatTime(recordingTime)})</span>
+                                        <span>{audioBlob.name || `Recording ready (${formatTime(recordingTime)})`}</span>
                                     </div>
 
                                     <div>
@@ -569,7 +539,7 @@ const LectureVoiceNotes = ({ onNavigate, onBack }) => {
 
                                     <div style={{ display: 'flex', gap: '1rem' }}>
                                         <button
-                                            onClick={() => { setAudioBlob(null); setRecordingTime(0); }}
+                                            onClick={() => { setAudioBlob(null); setRecordingTime(0); setError(''); }}
                                             style={{ padding: '0.8rem 1.5rem', background: 'white', border: '1px solid #cbd5e1', color: '#64748b', borderRadius: '10px', fontWeight: '600', cursor: 'pointer' }}
                                         >
                                             Discard
@@ -580,16 +550,19 @@ const LectureVoiceNotes = ({ onNavigate, onBack }) => {
                                             style={{ padding: '0.8rem 1.5rem', background: '#4f46e5', color: 'white', border: 'none', borderRadius: '10px', fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}
                                         >
                                             {processing ? <Loader2 className="spin" size={18} /> : <FileText size={18} />}
-                                            {processing ? 'Translating...' : 'Transcribe & Summarize'}
+                                            {processing ? `Listening to your lecture${progress || '...'}` : 'Transcribe & Summarize'}
                                         </button>
                                     </div>
                                 </div>
                             )}
                         </div>
 
+                        <StudyError message={error} />
+
                         {/* Results */}
                         {result && (
                             <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
+                                {result.gaps?.length > 0 && <StudyError message={`Some words may be missing from ${result.gaps.join(', ')}. That stretch was quiet or hard to hear.`} />}
                                 {showSaveDialog && (
                                     <div className="card-white" style={{ marginBottom: '2rem', borderLeft: '4px solid #10b981' }}>
                                         <h3 style={{ fontSize: '1.2rem', fontWeight: '700', marginBottom: '1rem' }}>Save Lecture Note</h3>
@@ -705,7 +678,6 @@ const LectureVoiceNotes = ({ onNavigate, onBack }) => {
                 isOpen={showConsentModal} 
                 onClose={() => setShowConsentModal(false)}
                 onConsent={() => {
-                    setHasConsented(true);
                     setShowConsentModal(false);
                     if (audioBlob) handleTranscribe();
                 }}
