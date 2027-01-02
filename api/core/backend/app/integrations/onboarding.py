@@ -2,14 +2,24 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
 from app.auth import get_current_user, engine
 from app.models import User
 from sqlalchemy import text, inspect
-import os
+from sqlalchemy.exc import DBAPIError, IntegrityError
+from sqlmodel import Session
+from pydantic import BaseModel
+from pathlib import Path
 import json
-from typing import List, Dict, Any
+import re
+from typing import Dict, List
 from app.config_utils import get_gemini_api_key
+from .column_matching import TABLES, Field, suggest_mappings
+from .file_loading import convert_rows, read_csv
 
 router = APIRouter()
 
-from pydantic import BaseModel
+# The table definitions sit beside this file so that they are deployed with it.
+DDL_DIR = Path(__file__).parent / "ednex_base"
+HIDDEN_COLUMNS = {"created_at", "metadata", "ai_insight", "institution_id"}
+SAMPLE_ROWS = 50
+ROWS_PER_INSERT = 500
 
 class OnboardRequest(BaseModel):
     institution_name: str
@@ -33,44 +43,25 @@ def onboard_institution(
     request: OnboardRequest,
     current_user: User = Depends(get_current_user)
 ):
-    institution_name = request.institution_name
+    institution_name = request.institution_name.strip()
     if not current_user.is_admin:
         raise HTTPException(status_code=403, detail="Admin restricted")
-        
-    # Sanitize schema name
-    import re
-    safe_name = re.sub(r'[^a-zA-Z0-9]', '_', institution_name).lower()
+
+    safe_name = re.sub(r'[^a-z0-9]+', '_', institution_name.lower()).strip('_')[:57]
+    if not safe_name:
+        raise HTTPException(status_code=400, detail="Enter a name with letters or numbers.")
     schema_name = f"{safe_name}_ednex"
-    
+
     try:
-        with engine.connect() as conn:
-            # 1. Create Schema
-            conn.execute(text(f"CREATE SCHEMA IF NOT EXISTS {schema_name}"))
-            
-            # 2. Run DDLs
-            # DDL_DIR = c:\Projects\AA\at\6_integration\ednex_base
-            # Use relative to project root since uvicorn runs from app or backend
-            ddl_dir = os.path.join("..", "..", "6_integration", "ednex_base")
-            if not os.path.exists(ddl_dir):
-                # Try another common path (if running from 3_code/backend)
-                ddl_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", "6_integration", "ednex_base"))
-
-            if not os.path.exists(ddl_dir):
-                raise Exception(f"DDL directory not found: {ddl_dir}")
-
-            for ddl_file in sorted(os.listdir(ddl_dir)):
-                if ddl_file.endswith(".sql"):
-                    with open(os.path.join(ddl_dir, ddl_file), "r") as f:
-                        ddl_content = f.read()
-                        # Crucial: Prepend search_path setting to each execution if needed, 
-                        # but one search_path should suffice for the session.
-                        conn.execute(text(f"SET search_path TO {schema_name}, public"))
-                        conn.execute(text(ddl_content))
-            
-            conn.commit()
-            
+        # One transaction: a failure part way leaves nothing behind.
+        with engine.begin() as conn:
+            conn.execute(text(f'CREATE SCHEMA IF NOT EXISTS "{schema_name}"'))
+            # LOCAL, so the pooled connection does not keep this path for other requests.
+            conn.execute(text(f'SET LOCAL search_path TO "{schema_name}", public'))
+            for ddl_file in sorted(DDL_DIR.glob("*.sql")):
+                conn.exec_driver_sql(ddl_file.read_text(encoding="utf-8"))
         return {
-            "status": "success", 
+            "status": "success",
             "message": f"Institution {institution_name} onboarded.",
             "schema_name": schema_name
         }
@@ -79,6 +70,41 @@ def onboard_institution(
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))
 
+
+def check_target(schema_name: str, table_name: str):
+    """Only institution schemas and the tables Aura knows may be read or written."""
+    if not re.fullmatch(r"[a-z0-9_]{1,57}_ednex", schema_name):
+        raise HTTPException(status_code=400, detail="Unknown institution.")
+    if table_name not in TABLES:
+        raise HTTPException(status_code=400, detail="Unknown data type.")
+
+
+def table_columns(schema_name: str, table_name: str) -> List[str]:
+    try:
+        return [c["name"] for c in inspect(engine).get_columns(table_name, schema=schema_name)]
+    except Exception as e:
+        print(f"Could not read columns of {schema_name}.{table_name}: {e}")
+        raise HTTPException(status_code=400, detail="This institution's tables were not found. Create the institution first.")
+
+
+def fields_for(table_name: str, existing: List[str]) -> List[Field]:
+    """Aura's fields for the table, plus any columns the college added earlier."""
+    known = [f for f in TABLES[table_name] if f.name in existing]
+    names = {f.name for f in known} | HIDDEN_COLUMNS
+    return known + [Field(c, c, "column added by the college") for c in existing if c not in names]
+
+
+def read_upload(csv_file: UploadFile):
+    import csv
+    try:
+        columns, rows = read_csv(csv_file.file.read())
+    except csv.Error as e:
+        raise HTTPException(status_code=400, detail=f"Could not read this CSV file: {e}")
+    if not columns or not rows:
+        raise HTTPException(status_code=400, detail="This file has no data rows.")
+    return columns, rows
+
+
 @router.post("/map-columns")
 def map_columns(
     schema_name: str = Form(...),
@@ -86,168 +112,33 @@ def map_columns(
     csv_file: UploadFile = File(...),
     current_user: User = Depends(get_current_user)
 ):
-    """
-    Integration Agent: Uses AI to map CSV columns to target EdNex tables.
-    """
+    """Suggest which Aura field each column of the file belongs to."""
     if not current_user.is_admin:
         raise HTTPException(status_code=403, detail="Admin restricted")
-        
-    import csv
-    import io
+    check_target(schema_name, table_name)
+    columns, rows = read_upload(csv_file)
+    fields = fields_for(table_name, table_columns(schema_name, table_name))
 
-    csv_file.file.seek(0)
-    raw_content = csv_file.file.read()
-    try:
-        content_str = raw_content.decode('utf-8')
-    except UnicodeDecodeError:
-        content_str = raw_content.decode('windows-1252')
-
-    csv_reader = csv.DictReader(io.StringIO(content_str))
-    csv_columns = csv_reader.fieldnames or []
-    
-    sample_data = []
-    for i, row in enumerate(csv_reader):
-        if i >= 5:
-            break
-        # Replace empty strings or None with empty string (mimicking fillna(""))
-        clean_row = {k: (v if v else "") for k, v in row.items()}
-        sample_data.append(clean_row)
-
-    
-    # 1. Get Target Column Definitions from Schema
-    target_columns = []
-    try:
-        inspector = inspect(engine)
-        cols = inspector.get_columns(table_name, schema=schema_name)
-        target_columns = [c["name"] for c in cols]
-    except Exception as e:
-        print(f"Introspection error for {schema_name}.{table_name}: {e}")
-        # Mock target columns for common EdNex tables if introspection fails across schemas
-        common_cols = {
-            "mod00_users": ["id", "first_name", "last_name", "email", "role"],
-            "mod01_student_profiles": ["user_id", "program_id", "gpa", "major", "academic_standing"]
-        }
-        target_columns = common_cols.get(table_name, [])
-
-    # 2. Integration Agent Intelligence
-    from sqlmodel import Session
-    from app.auth import engine as db_engine
-    
-    with Session(db_engine) as session:
+    with Session(engine) as session:
         api_key = get_gemini_api_key(session)
-        
-    if not api_key:
-        # Fallback to simple Exact/Fuzzy logic if no API key
-        mappings = []
-        for col in csv_columns:
-            status = "red"
-            confidence = 0
-            target = None
-            
-            # Exact
-            if col.lower() in [tc.lower() for tc in target_columns]:
-                target = next(tc for tc in target_columns if tc.lower() == col.lower())
-                status = "green"
-                confidence = 100
-            else:
-                # Simple heuristic
-                for tc in target_columns:
-                    if col.lower() in tc.lower() or tc.lower() in col.lower():
-                        target = tc
-                        status = "yellow"
-                        confidence = 75
-                        break
-            
-            mappings.append({
-                "source": col,
-                "sample": sample_data[0].get(col) if sample_data else "",
-                "target": target,
-                "status": status,
-                "confidence": confidence
-            })
-        return {"status": "suggested", "mappings": mappings}
+    result = suggest_mappings(table_name, fields, columns, [r for _, r in rows[:SAMPLE_ROWS]], api_key)
+    return {
+        "status": "suggested",
+        "targets": [{"name": f.name, "label": f.label, "required": f.required} for f in fields],
+        **result,
+    }
 
-    # 3. AI Mapping using Gemini
-    # 2. IA Engine (REST fallback for Python 3.8 SDK issues)
-    try:
-        import httpx
-        debug_info = ""
-        prompt = f"""You are an Integration Agent mapping Institution CSV columns to EdNex Database Columns.
-        
-TARGET COLUMNS for table '{table_name}': {target_columns}
-CSV COLUMNS: {csv_columns}
-SAMPLE DATA (First row): {sample_data[0] if sample_data else "None"}
 
-Rules:
-1. Exact name match (case-insensitive) -> status: "green", confidence: 100
-2. Semantic match (e.g., 'fname' -> 'first_name', 'LName' -> 'last_name', 'Student_UID' -> 'id') -> status: "yellow", confidence: 60-95
-3. No match -> status: "red", confidence: 0
+def explain_database_error(e: DBAPIError) -> str:
+    code = getattr(e.orig, "pgcode", None)
+    if code == "23503":
+        return ("Some rows refer to a person, program, course or section that is not loaded yet. "
+                "Load the earlier data types in the list first, then this file.")
+    if code == "23505":
+        return "Some of these records, or their email addresses, are already loaded or appear twice in the file."
+    print(f"Import failed: {code} {type(e.orig).__name__}")
+    return f"The database did not accept this file (code {code})."
 
-Return valid JSON with the key "mappings". No explanation text outside JSON.
-{{
-  "mappings": [
-     {{ "source": "csv_col", "target": "db_col", "status": "green|yellow|red", "confidence": 0-100, "sample": "value" }}
-  ]
-}}"""
-        
-        models_to_try = ['gemini-1.5-flash', 'gemini-1.5-pro']
-        response_text = None
-
-        for model_name in models_to_try:
-            try:
-                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}"
-                payload = {
-                    "contents": [{"parts": [{"text": prompt}]}],
-                    "generationConfig": {
-                        "responseMimeType": "application/json",
-                        "maxOutputTokens": 2048,
-                        "temperature": 0.2
-                    }
-                }
-                # Use sync client as we are in a 'def' route
-                with httpx.Client(timeout=30.0) as client:
-                    resp = client.post(url, json=payload)
-                    resp.raise_for_status()
-                    res_json = resp.json()
-                    response_text = res_json["candidates"][0]["content"]["parts"][0]["text"]
-                    break
-            except Exception as model_err:
-                print(f"DEBUG IA: {model_name} failed: {str(model_err)[:100]}")
-                continue
-
-        if response_text:
-            cleaned = response_text.strip()
-            if "```json" in cleaned:
-                cleaned = cleaned.split("```json")[1].split("```")[0].strip()
-            return json.loads(cleaned)
-        
-        raise Exception("No response from AI models")
-        
-    except Exception as e:
-        print(f"AI Mapping error: {e}")
-        # Rule-based fallback if AI is totally gone
-        mappings = []
-        for col in csv_columns:
-            target = None
-            status = "red"
-            conf = 0
-            if col.lower() in [tc.lower() for tc in target_columns]:
-                target = [tc for tc in target_columns if tc.lower() == col.lower()][0]
-                status = "green"
-                conf = 100
-            elif "mail" in col.lower() and "email" in target_columns:
-                target = "email"
-                status = "yellow"
-                conf = 90
-            
-            mappings.append({
-                "source": col, 
-                "target": target, 
-                "status": status, 
-                "confidence": conf, 
-                "sample": sample_data[0].get(col) if sample_data else None
-            })
-        return {"mappings": mappings}
 
 @router.post("/ingest")
 def ingest_data(
@@ -258,106 +149,74 @@ def ingest_data(
     csv_file: UploadFile = File(...),
     current_user: User = Depends(get_current_user)
 ):
+    """Load the file using the matches the admin confirmed. Loads every row or none."""
     if not current_user.is_admin:
         raise HTTPException(status_code=403, detail="Admin restricted")
-        
-    mappings = json.loads(mappings_json)
-    create_columns = json.loads(create_columns_json)
-    
-    import csv 
-    import io
-
-    # 1. Handle Dynamic Schema Alterations
+    check_target(schema_name, table_name)
     try:
-        if create_columns:
-            with engine.connect() as conn:
-                for col in create_columns:
-                    safe_col = "".join([c for c in col if c.isalnum() or c == "_"]).lower()
-                    if safe_col:
-                        sql = f'ALTER TABLE "{schema_name}"."{table_name}" ADD COLUMN IF NOT EXISTS "{safe_col}" VARCHAR'
-                        conn.execute(text(sql))
-                conn.commit()
-                
-        # Relax strict normalized constraints on custom schemas to permit flat-file flat CSV insertions
-        try:
-            with engine.connect() as conn:
-                try:
-                    conn.execute(text(f'ALTER TABLE "{schema_name}"."mod01_student_profiles" DROP CONSTRAINT IF EXISTS mod01_student_profiles_pkey CASCADE;'))
-                    conn.commit()
-                except Exception: pass
-                
-                try:
-                    conn.execute(text(f'ALTER TABLE "{schema_name}"."mod01_student_profiles" DROP CONSTRAINT IF EXISTS mod01_student_profiles_user_id_fkey CASCADE;'))
-                    conn.commit()
-                except Exception: pass
-                
-                try:
-                    conn.execute(text(f'ALTER TABLE "{schema_name}"."mod01_student_profiles" ALTER COLUMN "user_id" DROP NOT NULL;'))
-                    conn.commit()
-                except Exception: pass
-        except Exception as e:
-            print(f"Relaxation wrapper failed: {e}")
-    except Exception as alt_err:
-        import traceback
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail=f"Failed to create custom column in schema: {str(alt_err)}")
+        mappings = {k: v for k, v in json.loads(mappings_json).items() if v}
+        create_columns = set(json.loads(create_columns_json))
+    except (ValueError, AttributeError, TypeError):
+        raise HTTPException(status_code=400, detail="The column matches could not be read.")
+    columns, rows = read_upload(csv_file)
+    existing = table_columns(schema_name, table_name)
+    fields = {f.name: f for f in fields_for(table_name, existing)}
 
-    # 2. Parse CSV
-    try:
-        csv_file.file.seek(0)
-        raw_content = csv_file.file.read()
-        try:
-            content_str = raw_content.decode('utf-8')
-        except UnicodeDecodeError:
-            content_str = raw_content.decode('windows-1252')
-            
-        csv_reader = csv.DictReader(io.StringIO(content_str))
-    except Exception as read_err:
-        raise HTTPException(status_code=400, detail=f"Failed to read CSV: {str(read_err)}")
-    
-    # 3. Transform
-    rename_dict = {}
-    for k, v in mappings.items():
-        if not v: continue
-        if v in create_columns:
-            # Replicate the lowering done during table alteration
-            safe_col = "".join([c for c in v if c.isalnum() or c == "_"]).lower()
-            rename_dict[k] = safe_col if safe_col else v
+    # 1. Work out the target of every matched column
+    mapping: Dict[str, Field] = {}
+    new_columns = []
+    for source, target in mappings.items():
+        if source not in columns:
+            raise HTTPException(status_code=400, detail=f"The file has no column named {source}.")
+        if source in create_columns:
+            name = re.sub(r"[^a-z0-9]+", "_", source.lower()).strip("_")[:60]
+            if not name or name in HIDDEN_COLUMNS or name in {f.name for f in TABLES[table_name]}:
+                raise HTTPException(status_code=400, detail=f"A new column cannot be named {source}.")
+            mapping[source] = Field(name, source, "column added by the college")
+            if name not in existing:
+                new_columns.append(name)
+        elif target in fields:
+            mapping[source] = fields[target]
         else:
-            rename_dict[k] = v
+            raise HTTPException(status_code=400, detail=f"{target} is not a field of this data type.")
 
-    if not rename_dict:
-        raise HTTPException(status_code=400, detail="No active mappings selected.")
-        
-    target_columns_ordered = list(rename_dict.values())
-    
-    rows_to_insert = []
-    for row in csv_reader:
-        clean_row = {rename_dict[k]: (v if v else None) for k, v in row.items() if k in rename_dict}
-        rows_to_insert.append(clean_row)
+    if not mapping:
+        raise HTTPException(status_code=400, detail="No columns are matched.")
+    used = [f.name for f in mapping.values()]
+    if len(used) != len(set(used)):
+        raise HTTPException(status_code=400, detail="Two columns are matched to the same field.")
+    missing = [f.label for f in fields.values() if f.required and f.name not in used]
+    if missing:
+        raise HTTPException(status_code=400, detail=f"Match a column to: {', '.join(missing)}.")
 
-    if not rows_to_insert:
-        return {"status": "success", "rows_ingested": 0}
+    # 2. Convert the values
+    records, problems = convert_rows(rows, mapping, schema_name, key=TABLES[table_name][0].name)
+    if problems:
+        shown = ". ".join(problems[:5])
+        more = f". And {len(problems) - 5} more" if len(problems) > 5 else ""
+        raise HTTPException(status_code=400, detail=f"Nothing was loaded. {shown}{more}.")
 
-    # 4. Write to DB using SQLAlchemy Batches (Removes Pandas Dependency from Vercel Serverless)
+    # 3. Write everything in one transaction
+    targets = used + (["metadata"] if "metadata" in existing else [])
+    column_sql = ", ".join(f'"{c}"' for c in targets)
     try:
-        with engine.connect() as conn:
-            chunk_size = 500
-            for i in range(0, len(rows_to_insert), chunk_size):
-                chunk = rows_to_insert[i:i+chunk_size]
-                
-                cols_str = ", ".join([f'"{c}"' for c in target_columns_ordered])
-                vals_str = ", ".join([f":{c}" for c in target_columns_ordered])
-                
-                sql = f'INSERT INTO "{schema_name}"."{table_name}" ({cols_str}) VALUES ({vals_str})'
-                
-                # Executemany execution
-                conn.execute(text(sql), chunk)
-                
-            conn.commit()
-            
-        return {"status": "success", "rows_ingested": len(rows_to_insert), "sample_data": rows_to_insert[:3]}
-    except Exception as e:
-        import traceback
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail=f"Database Insertion Error: {str(e)}")
+        with engine.begin() as conn:
+            for name in new_columns:
+                conn.execute(text(f'ALTER TABLE "{schema_name}"."{table_name}" ADD COLUMN IF NOT EXISTS "{name}" VARCHAR'))
+            for start in range(0, len(records), ROWS_PER_INSERT):
+                chunk = records[start:start + ROWS_PER_INSERT]
+                values_sql = ", ".join(
+                    "(" + ", ".join(f":v{r}_{c}" for c in range(len(targets))) + ")" for r in range(len(chunk))
+                )
+                params = {f"v{r}_{c}": record[name] for r, record in enumerate(chunk) for c, name in enumerate(targets)}
+                conn.execute(text(f'INSERT INTO "{schema_name}"."{table_name}" ({column_sql}) VALUES {values_sql}'), params)
+    except IntegrityError as e:
+        raise HTTPException(status_code=400, detail=f"Nothing was loaded. {explain_database_error(e)}")
+    except DBAPIError as e:
+        raise HTTPException(status_code=500, detail=f"Nothing was loaded. {explain_database_error(e)}")
+
+    return {
+        "status": "success",
+        "rows_ingested": len(records),
+        "sample_data": [{k: v for k, v in r.items() if k != "metadata"} for r in records[:3]],
+    }
