@@ -13,6 +13,7 @@ from app.auth import get_session, create_access_token, get_password_hash, verify
 from app.models import ChatSession, ChatMessage, Tutor, User, StudentHold, TutoringSection, TutoringEnrollment, FormRequest, TutoringAppointment, SystemConfig, CalendarEvent
 from datetime import datetime, timedelta
 from app.config_utils import get_gemini_api_key, set_gemini_api_key
+from app.tutor_brief import delete_tutoring_data, has_picture, read_brief
 
 # Optional imports for Get Aura
 AGENT_AVAILABLE = False
@@ -1345,7 +1346,10 @@ async def delete_user_me(
     for h_val in holds:
         session.delete(h_val)
 
-    # 5. Finally the user
+    # 5. Tutoring sessions and their pictures
+    delete_tutoring_data(session, current_user.id)
+
+    # 6. Finally the user
     session.delete(current_user)
     session.commit()
     
@@ -1826,7 +1830,9 @@ async def get_faculty_appointments(
             "time": apt.start_time.strftime("%I:%M %p"),
             "date": apt.start_time.strftime("%Y-%m-%d"),
             "topic": apt.triage_note or "Tutoring Session",
-            "type": "Virtual" # Mocked
+            "type": "Tutoring",
+            "brief": read_brief(apt.ai_summary),
+            "has_picture": has_picture(apt)
         })
     return result
 
@@ -2087,89 +2093,19 @@ async def get_scholarships(session: Session = Depends(get_session)):
     statement = select(Scholarship)
     return session.exec(statement).all()
 
+class MatchRequest(BaseModel):
+    use_ai: bool = False  # True only after the student agreed to send their profile to Google
+
 @router.post("/ai/scholarships/match")
 async def match_scholarships(
+    request: Optional[MatchRequest] = None,
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
-    """Matches scholarships to the user profile using AI"""
+    """Checks the student's profile against each scholarship's listed requirements"""
+    from app.scholarship_match import match_profile
     scholarships = session.exec(select(Scholarship)).all()
-    
-    # 1. Gemini Matching
-    api_key = get_gemini_api_key(session)
-    if api_key:
-        try:
-            import google.generativeai as genai
-            import json
-            
-            genai.configure(api_key=api_key)
-            model = genai.GenerativeModel('gemini-flash-latest')
-            
-            # Prepare profile context
-            profile = f"""
-            User Name: {current_user.full_name}
-            GPA: {current_user.gpa}
-            Major: {current_user.major}
-            Background: {current_user.background}
-            Interests: {current_user.interests}
-            """
-            
-            # Prepare scholarship list (titles/requirements only to save tokens)
-            scholarship_list = []
-            for s in scholarships:
-                scholarship_list.append({
-                    "id": s.id,
-                    "title": s.title,
-                    "requirements": s.requirements
-                })
-            
-            prompt = f"""
-            As an expert academic advisor, match this student to the top 2 scholarships from the list provided.
-            
-            Student Profile:
-            {profile}
-            
-            Scholarships:
-            {json.dumps(scholarship_list)}
-            
-            Return a JSON array of objects. Each object MUST have:
-            - scholarship_id: (integer id from the list)
-            - match_score: (1-100)
-            - reasoning: (1-2 sentences explaining why it's a good fit)
-            """
-            
-            response = model.generate_content(
-                prompt,
-                generation_config={"response_mime_type": "application/json"}
-            )
-            
-            matches = json.loads(response.text)
-            
-            # Enrich matches with full scholarship details
-            result = []
-            for m in matches:
-                s = session.get(Scholarship, m["scholarship_id"])
-                if s:
-                    result.append({
-                        "scholarship": s,
-                        "score": m["match_score"],
-                        "reasoning": m["reasoning"]
-                    })
-            
-            return result
-        except Exception as e:
-            print(f"Scholarship Matching Failed: {e}")
-
-    # Fallback / Mock logic
-    # Just return top 2 based on GPA if STEM or Merit
-    result = []
-    for s in scholarships[:2]:
-        result.append({
-            "scholarship": s,
-            "score": 85,
-            "reasoning": "Based on your strong academic record and interests in your field."
-        })
-    return result
+    return await match_profile(session, current_user, scholarships, bool(request and request.use_ai))
 
 class DraftRequest(BaseModel):
     scholarship_id: int
@@ -2181,51 +2117,20 @@ async def draft_statement(
     session: Session = Depends(get_session)
 ):
     """Drafts a personalized statement for a scholarship"""
+    from app.scholarship_match import draft_statement_text
     scholarship = session.get(Scholarship, request.scholarship_id)
     if not scholarship:
         raise HTTPException(status_code=404, detail="Scholarship not found")
-        
-    api_key = get_gemini_api_key(session)
-    if api_key:
-        try:
-            import google.generativeai as genai
-            genai.configure(api_key=api_key)
-            model = genai.GenerativeModel('gemini-flash-latest')
-            
-            prompt = f"""
-            Write a highly professional and persuasive 300-word personal statement for the '{scholarship.title}' scholarship.
-            
-            Student Profile:
-            Name: {current_user.full_name}
-            Major: {current_user.major}
-            Background: {current_user.background}
-            GPA: {current_user.gpa}
-            
-            Scholarship Details:
-            Provider: {scholarship.provider}
-            Requirements: {scholarship.requirements}
-            Description: {scholarship.description}
-            
-            Use a formal academic tone. Highlight the student's unique strengths and how they align with the scholarship's goals.
-            """
-            
-            response = model.generate_content(prompt)
-            draft = response.text
-            
-            # Save the draft
-            stmt = PersonalizedStatement(
-                user_id=current_user.id,
-                scholarship_id=scholarship.id,
-                draft_content=draft
-            )
-            session.add(stmt)
-            session.commit()
-            
-            return {"draft": draft}
-        except Exception as e:
-            print(f"Statement Drafting Failed: {e}")
-            
-    return {"draft": f"Failed to generate draft for {scholarship.title}. Please check back later."}
+    user_id, scholarship_id = current_user.id, scholarship.id
+
+    draft = await draft_statement_text(session, current_user, scholarship)
+    if not draft:
+        raise HTTPException(status_code=503, detail="The draft could not be written just now. Please try again.")
+
+    if user_id and user_id > 0:  # college sign-ins without an Aura account have no row to save against
+        session.add(PersonalizedStatement(user_id=user_id, scholarship_id=scholarship_id, draft_content=draft))
+        session.commit()
+    return {"draft": draft}
 
 
 # --- Career Pathfinder Endpoints ---

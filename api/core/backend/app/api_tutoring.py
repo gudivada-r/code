@@ -1,5 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Request, File, Form, UploadFile, BackgroundTasks
-from sqlmodel import Session, select, func
+from fastapi import APIRouter, Depends, HTTPException, Response, status, Request, File, Form, UploadFile, BackgroundTasks
+from sqlmodel import Session, select, func, or_
 from typing import List, Optional
 from datetime import datetime, timedelta
 import os
@@ -7,8 +7,10 @@ import json
 
 from app.auth import get_session, get_read_session, get_current_user
 from app.cache import cache
-from app.models import User, TutoringCourse, TutoringSection, TutoringEnrollment, TutoringAppointment
-from app.config_utils import get_gemini_api_key
+from app.models import User, TutoringCourse, TutoringSection, TutoringEnrollment, TutoringAppointment, TutoringPicture
+from app.tutor_brief import (
+    MAX_PICTURE_BYTES, ensure_picture_table, has_picture, picture_path, picture_type, read_brief, write_brief
+)
 
 router = APIRouter()
 
@@ -175,55 +177,23 @@ def get_best_available_tutor(session: Session, section_id: int, start_time: date
             
     return best_ta if best_ta else ta_ids[0]
 
-def analyze_problem_with_ai(note: str, session: Session, image_path: Optional[str] = None) -> str:
-    """
-    Uses Gemini to summarize the student's problem for the tutor.
-    """
-    api_key = get_gemini_api_key(session)
-    if not api_key:
-        return "AI Analysis Unavailable (No API Key)"
-        
-    try:
-        import google.generativeai as genai
-        genai.configure(api_key=api_key)
-        model = genai.GenerativeModel('gemini-1.5-flash')
-        
-        prompt = f"""
-        Act as a Teaching Assistant Supervisor.
-        Summarize the following student problem into a concise 1-sentence 'Brief' for the Teaching Assistant.
-        The brief should start with 'Student is struggling with...' and identify the core technical concept.
-        
-        Student Note: "{note}"
-        """
-        
-        response = model.generate_content(prompt)
-        brief = response.text.strip()
-        # Ensure it's not too long
-        if len(brief) > 150:
-            brief = brief[:147] + "..."
-        return brief
-    except Exception as e:
-        print(f"AI Summary Failed: {e}")
-        return "AI Analysis Failed"
-
 @router.post("/tutoring/book-appointment")
 async def book_tutoring_slot(
     background_tasks: BackgroundTasks,
     section_id: int = Form(...),
     start_time: str = Form(...), # ISO Format
-    triage_note: str = Form(...),
+    triage_note: str = Form(..., max_length=4000),
     triage_image: Optional[UploadFile] = File(None),
+    use_ai: bool = Form(False), # True only after the student agreed to send the note and picture to Google
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
     """
-    Phase 3 Booking Flow (Enhanced):
-    1. Verify Enrollment (Closed-Loop)
-    2. Handle Image Upload
-    3. **AI Analysis** (Generate Brief)
-    4. **Round Robin Assignment** (Find Best TA)
-    5. Create Appointment
-    6. Trigger Email Notification
+    Booking flow:
+    1. Verify enrollment and check the picture
+    2. Assign the least busy tutor
+    3. Save the appointment and the picture
+    4. Write the tutor's brief, if the student agreed
     """
     # 1. Verify Enrollment
     enrollment = session.exec(select(TutoringEnrollment).where(
@@ -234,25 +204,35 @@ async def book_tutoring_slot(
     if not enrollment:
         raise HTTPException(status_code=403, detail="You are not enrolled in this course section. Roster Truth enforcement.")
 
-    # 2. Handle Image
-    image_url = None
-    if triage_image:
-        image_url = f"https://mock-storage.com/{triage_image.filename}"
-        
-    start_dt = datetime.fromisoformat(start_time.replace("Z", "+00:00"))
+    try:
+        start_dt = datetime.fromisoformat(start_time.replace("Z", "+00:00"))
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Please choose a valid date and time.")
     end_dt = start_dt + timedelta(minutes=30)
-    
-    # 3. AI Analysis (Phase 3 Feature)
-    ai_summary = analyze_problem_with_ai(triage_note, session=session)
-    
-    # 4. Round Robin Assignment (Phase 3 Feature)
-    best_tutor_id = get_best_available_tutor(session, section_id, start_dt)
-    
-    # Fallback safety
-    if not best_tutor_id:
-        # Fallback to current user just to save the record if DB is empty of Faculty
-        best_tutor_id = current_user.id 
-            
+
+    picture = None
+    if triage_image:
+        data = await triage_image.read(MAX_PICTURE_BYTES + 1)
+        if len(data) > MAX_PICTURE_BYTES:
+            raise HTTPException(status_code=413, detail="That picture is too large. Please use one under 4 MB.")
+        content_type = picture_type(data)
+        if not content_type:
+            raise HTTPException(status_code=415, detail="Please attach a PNG, JPEG or WebP picture.")
+        picture = (content_type, data)
+        try:
+            ensure_picture_table(session)
+        except Exception as e:
+            print(f"Picture table unavailable: {type(e).__name__}")
+            raise HTTPException(status_code=503, detail="Pictures can't be saved just now. Remove the picture and book again.")
+
+    # 2. Round Robin Assignment
+    # Fallback to current user just to save the record if DB is empty of Faculty
+    best_tutor_id = get_best_available_tutor(session, section_id, start_dt) or current_user.id
+    section = session.get(TutoringSection, section_id)
+    course = session.get(TutoringCourse, section.course_id)
+    course_label = f"{course.code} {course.name}"
+
+    # 3. Save first, so a slow or failed AI answer never costs the student the booking
     appointment = TutoringAppointment(
         student_id=current_user.id,
         tutor_id=best_tutor_id,
@@ -260,32 +240,96 @@ async def book_tutoring_slot(
         start_time=start_dt,
         end_time=end_dt,
         status="scheduled",
-        triage_note=triage_note,
-        triage_image_url=image_url,
-        ai_summary=ai_summary # Persist the AI brief
+        triage_note=triage_note
     )
-    
     session.add(appointment)
+    session.flush()
+    if picture:
+        session.add(TutoringPicture(appointment_id=appointment.id, content_type=picture[0], data=picture[1]))
+        appointment.triage_image_url = picture_path(appointment.id)
     session.commit()
-    session.refresh(appointment)
-    
-    # 5. Email Notification
-    section = session.get(TutoringSection, section_id)
-    course = session.get(TutoringCourse, section.course_id)
-    background_tasks.add_task(
-        send_appointment_email, 
-        current_user.email, 
-        course.name, 
-        start_time
-    )
-    
+    appointment_id = appointment.id
+
+    background_tasks.add_task(send_appointment_email, current_user.email, course.name, start_time)
+
+    # 4. Brief for the tutor
+    brief = None
+    if use_ai:
+        brief = await write_brief(session, course_label, triage_note, picture)
+        if brief:
+            saved = session.get(TutoringAppointment, appointment_id)
+            saved.ai_summary = brief
+            session.add(saved)
+            session.commit()
+
     return {
-        "appointment_id": appointment.id,
+        "appointment_id": appointment_id,
         "status": "scheduled",
         "assigned_tutor_id": best_tutor_id,
-        "ai_brief": ai_summary,
-        "message": "Appointment booked successfully. TA assigned."
+        "brief": read_brief(brief),
+        "brief_status": "ready" if brief else ("unavailable" if use_ai else "off"),
+        "picture_saved": picture is not None,
+        "message": "Appointment booked successfully."
     }
+
+@router.get("/tutoring/my-sessions")
+async def get_my_sessions(
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
+    """Sessions the user booked, and sessions where they are the tutor or the instructor."""
+    rows = session.exec(
+        select(TutoringAppointment, TutoringCourse)
+        .join(TutoringSection, TutoringAppointment.section_id == TutoringSection.id)
+        .join(TutoringCourse, TutoringSection.course_id == TutoringCourse.id)
+        .where(or_(
+            TutoringAppointment.student_id == current_user.id,
+            TutoringAppointment.tutor_id == current_user.id,
+            TutoringSection.instructor_id == current_user.id,
+        ))
+        .order_by(TutoringAppointment.start_time.desc())
+        .limit(100)
+    ).all()
+
+    booked, tutoring = [], []
+    for a, course in rows:
+        mine = a.student_id == current_user.id
+        other = session.get(User, a.tutor_id if mine else a.student_id)
+        (booked if mine else tutoring).append({
+            "id": a.id,
+            "course_code": course.code,
+            "course_name": course.name,
+            "start_time": a.start_time.isoformat(),
+            "status": a.status,
+            "with": (other.full_name or other.email) if other and other.id != current_user.id else None,
+            "note": a.triage_note,
+            "brief": read_brief(a.ai_summary),
+            "has_picture": has_picture(a),
+        })
+    return {"booked": booked, "tutoring": tutoring}
+
+@router.get("/tutoring/appointments/{appointment_id}/picture")
+async def get_appointment_picture(
+    appointment_id: int,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
+    """Only the student, the tutor, the section's instructor or an admin can open the picture."""
+    missing = HTTPException(status_code=404, detail="Picture not found")
+    appointment = session.get(TutoringAppointment, appointment_id)
+    if not appointment or not has_picture(appointment):
+        raise missing
+    section = session.get(TutoringSection, appointment.section_id)
+    allowed = {appointment.student_id, appointment.tutor_id, section.instructor_id if section else None}
+    if current_user.id not in allowed and not current_user.is_admin:
+        raise missing
+    picture = session.get(TutoringPicture, appointment_id)
+    if not picture:
+        raise missing
+    return Response(picture.data, media_type=picture.content_type, headers={
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+    })
 
 @router.get("/tutoring/analytics/dashboard")
 async def get_dean_analytics(
@@ -311,12 +355,13 @@ async def get_dean_analytics(
     # 2. Recent Issues (AI Summaries)
     recent_issues = []
     for a in appointments:
-        if not a.ai_summary: continue
+        brief = read_brief(a.ai_summary)
+        if not brief: continue
         section = session.get(TutoringSection, a.section_id)
         if section:
             course = session.get(TutoringCourse, section.course_id)
             if course:
-                recent_issues.append({"course": course.code, "issue": a.ai_summary})
+                recent_issues.append({"course": course.code, "issue": ": ".join(t for t in (brief["topic"], brief["stuck_on"]) if t)})
     
     return {
         "total_sessions": len(appointments),

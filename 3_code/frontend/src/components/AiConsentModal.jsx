@@ -29,6 +29,7 @@ const AiConsentModal = ({ isOpen, onClose, onConsent }) => {
                             <div style={{ fontSize: '0.85rem', fontWeight: '700', color: '#64748b', textTransform: 'uppercase', marginBottom: '0.75rem', letterSpacing: '0.05em' }}>What data is shared?</div>
                             <ul style={{ margin: 0, paddingLeft: '1.2rem', color: '#374151', fontSize: '0.9rem', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                                 <li>Your chat queries and conversations</li>
+                                <li>Your major, background and interests, when you check scholarships or draft a statement</li>
                                 <li>Uploaded documents (syllabi, voice notes, coursework)</li>
                                 <li>Relevant academic context (GPA, course list)</li>
                             </ul>

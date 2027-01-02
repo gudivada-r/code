@@ -4,22 +4,41 @@ import {
     GraduationCap,
     Sparkles,
     FileText,
-    ChevronRight,
     Search,
     BrainCircuit,
     Award,
     Clock,
     UserCircle,
     Copy,
-    Check
+    Check,
+    X,
+    HelpCircle
 } from 'lucide-react';
 import api from '../api';
 import './ScholarshipMatcher.css';
 import AiConsentModal from './AiConsentModal';
+import { SampleNotice, SampleTag } from './SampleNotice';
+
+const hasAiConsent = () => localStorage.getItem('aura_ai_consent') === 'true';
+
+const CHECK_ICONS = {
+    met: { icon: Check, color: '#059669', label: 'Met' },
+    check: { icon: HelpCircle, color: '#b45309', label: 'Check this yourself' },
+    not_met: { icon: X, color: '#b91c1c', label: 'Not met' }
+};
+
+const fitText = ({ fit, met, total }) => {
+    if (fit === 'all_met') return 'Meets every listed requirement';
+    if (fit === 'not_met') return 'Not a match right now';
+    if (fit === 'check') return 'Check the requirements yourself';
+    return `Meets ${met} of ${total} requirements, ${total - met} to check`;
+};
 
 const ScholarshipMatcher = () => {
     const [user, setUser] = useState(null);
     const [matches, setMatches] = useState([]);
+    const [matchInfo, setMatchInfo] = useState(null); // { ai, closed_count } from the last check
+    const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
     const [draftingId, setDraftingId] = useState(null);
     const [currentDraft, setCurrentDraft] = useState('');
@@ -27,7 +46,6 @@ const ScholarshipMatcher = () => {
     const [copied, setCopied] = useState(false);
     
     // AI Privacy Consent State
-    const [hasConsented, setHasConsented] = useState(localStorage.getItem('aura_ai_consent') === 'true');
     const [showConsentModal, setShowConsentModal] = useState(false);
     const [pendingAction, setPendingAction] = useState(null);
 
@@ -36,8 +54,7 @@ const ScholarshipMatcher = () => {
     const [profileData, setProfileData] = useState({
         major: '',
         background: '',
-        interests: '',
-        gpa: 0
+        interests: ''
     });
 
     useEffect(() => {
@@ -51,21 +68,13 @@ const ScholarshipMatcher = () => {
             setProfileData({
                 major: res.data.major || '',
                 background: res.data.background || '',
-                interests: res.data.interests || '',
-                gpa: res.data.gpa || 0
+                interests: res.data.interests || ''
             });
 
-            // If profile is complete, auto-match conditionally via consent
-            if (res.data.major) {
-                if (localStorage.getItem('aura_ai_consent') === 'true') {
-                    handleMatch();
-                } else {
-                    setPendingAction(() => handleMatch);
-                    setShowConsentModal(true);
-                }
-            }
+            handleMatch();
         } catch (err) {
             console.error("User fetch failed:", err.response?.data || err.message);
+            setError('We could not load your profile. Please try again.');
         }
 
     };
@@ -80,36 +89,40 @@ const ScholarshipMatcher = () => {
             handleMatch();
         } catch (err) {
             console.error("Update failed", err);
+            setError('Your profile was not saved. Please try again.');
         } finally {
             setLoading(false);
         }
     };
 
+    // Without consent this still checks GPA and open-to-all rules, and sends nothing to Google.
     const handleMatch = async () => {
-        if (!hasConsented) {
-            setPendingAction(() => handleMatch);
-            setShowConsentModal(true);
-            return;
-        }
-
         setLoading(true);
+        setError('');
         try {
-            const res = await api.post('/api/ai/scholarships/match');
-            setMatches(res.data);
+            const res = await api.post('/api/ai/scholarships/match', { use_ai: hasAiConsent() });
+            setMatches(res.data.results);
+            setMatchInfo(res.data);
         } catch (err) {
             console.error("Matching failed", err);
+            setMatches([]);
+            setMatchInfo(null);
+            setError('We could not check scholarships just now. Please try again.');
         } finally {
             setLoading(false);
         }
     };
 
-    const handleDraft = async (scholarshipId) => {
-        if (!hasConsented) {
-            setPendingAction(() => () => handleDraft(scholarshipId));
-            setShowConsentModal(true);
-            return;
-        }
+    const withConsent = (action) => {
+        if (hasAiConsent()) return action();
+        setPendingAction(() => action);
+        setShowConsentModal(true);
+    };
 
+    const handleDraft = (scholarshipId) => withConsent(() => draftStatement(scholarshipId));
+
+    const draftStatement = async (scholarshipId) => {
+        setError('');
         setDraftingId(scholarshipId);
         try {
             const res = await api.post('/api/ai/scholarships/draft', { scholarship_id: scholarshipId });
@@ -117,6 +130,7 @@ const ScholarshipMatcher = () => {
             setShowDraftModal(true);
         } catch (err) {
             console.error("Drafting failed", err);
+            setError('The draft could not be written just now. Please try again.');
         } finally {
             setDraftingId(null);
         }
@@ -133,13 +147,13 @@ const ScholarshipMatcher = () => {
             {/* Header Area */}
             <div className="scholarship-header">
                 <div>
-                    <h1 className="title-gradient">AI Scholarship Matcher</h1>
-                    <p className="subtitle">Precision matching and personalized statement drafting powered by Aura Campus Co-Pilot.</p>
+                    <h1 className="title-gradient">Scholarship Matcher</h1>
+                    <p className="subtitle">See which requirements you meet, why, and what you still need to check.</p>
                 </div>
                 <div className="header-stats">
                     <div className="stat-card">
                         <Award color="#4f46e5" />
-                        <span>{matches.length} Matches Found</span>
+                        <span>{matches.filter(m => m.met > 0 && m.fit !== 'not_met').length} worth a look</span>
                     </div>
                 </div>
             </div>
@@ -172,7 +186,7 @@ const ScholarshipMatcher = () => {
                                     <textarea
                                         value={profileData.background}
                                         onChange={e => setProfileData({ ...profileData, background: e.target.value })}
-                                        placeholder="Briefly describe your background for diversity-based matches..."
+                                        placeholder="Anything you want considered, such as first in your family to attend college..."
                                     />
                                 </div>
                                 <div className="form-group">
@@ -180,7 +194,7 @@ const ScholarshipMatcher = () => {
                                     <textarea
                                         value={profileData.interests}
                                         onChange={e => setProfileData({ ...profileData, interests: e.target.value })}
-                                        placeholder="What are your career goals or research interests?"
+                                        placeholder="Career goals, volunteering, clubs, leadership roles..."
                                     />
                                 </div>
                                 <button type="submit" disabled={loading} className="save-btn">
@@ -195,12 +209,12 @@ const ScholarshipMatcher = () => {
                                 </div>
                                 <div className="profile-item">
                                     <span className="label">GPA:</span>
-                                    <span className="value">{user?.gpa || '0.00'}</span>
+                                    <span className="value">{user?.gpa ? user.gpa.toFixed(2) : 'Not recorded'}</span>
                                 </div>
-                                <p className="profile-info">The AI uses your background and interests to find the highest-probability matches.</p>
-                                <button onClick={handleMatch} className="refresh-btn">
+                                <p className="profile-info">Every reason shown comes from your GPA or from words in your own profile.</p>
+                                <button onClick={() => withConsent(handleMatch)} disabled={loading} className="refresh-btn">
                                     <BrainCircuit size={16} />
-                                    Force AI Re-scan
+                                    {loading ? 'Checking...' : 'Check again with AI'}
                                 </button>
                             </div>
                         )}
@@ -209,10 +223,18 @@ const ScholarshipMatcher = () => {
 
                 {/* Match Results */}
                 <div className="matches-section">
+                    {error && <div role="alert" className="match-note match-error">{error}</div>}
+                    {matches.some(m => m.is_sample) && (
+                        <div style={{ marginBottom: '1rem' }}>
+                            <SampleNotice>Your college has not added any scholarships yet, so these are examples, not real awards. You can&apos;t apply for them.</SampleNotice>
+                        </div>
+                    )}
+                    {matchInfo?.ai === 'off' && <div className="match-note">Only GPA and open-to-all rules were checked. Choose &ldquo;Check again with AI&rdquo; to compare your major, background and interests too.</div>}
+                    {matchInfo?.ai === 'unavailable' && <div className="match-note">The AI check isn&apos;t available right now, so only GPA and open-to-all rules were checked.</div>}
                     {loading && matches.length === 0 ? (
                         <div className="loading-state">
                             <Sparkles className="spin-slow" size={48} color="#4f46e5" />
-                            <p>Scanning global scholarship databases...</p>
+                            <p>Checking scholarships against your profile...</p>
                         </div>
                     ) : (
                         <div className="matches-list">
@@ -225,28 +247,30 @@ const ScholarshipMatcher = () => {
                                         transition={{ delay: idx * 0.1 }}
                                         className="match-card glass-card"
                                     >
-                                        <div className="match-score">
-                                            <div className="circular-score" style={{ '--score': `${match.score}%` }}>
-                                                <span>{match.score}%</span>
-                                            </div>
-                                            <span className="match-tag">AI Match</span>
-                                        </div>
-
                                         <div className="match-content">
                                             <div className="match-main">
-                                                <h4>{match.scholarship.title}</h4>
+                                                <h4>{match.scholarship.title} {match.is_sample && <SampleTag />}</h4>
                                                 <p className="provider">{match.scholarship.provider}</p>
                                                 <div className="details-row">
                                                     <span className="amount">${match.scholarship.amount.toLocaleString()}</span>
                                                     <span className="category-tag">{match.scholarship.category}</span>
                                                     <span className="deadline">
                                                         <Clock size={14} />
-                                                        {new Date(match.scholarship.deadline).toLocaleDateString()}
+                                                        {match.is_sample ? 'Example deadline' : new Date(match.scholarship.deadline).toLocaleDateString()}
                                                     </span>
                                                 </div>
-                                                <div className="reasoning">
-                                                    <strong>AI Insight:</strong> {match.reasoning}
-                                                </div>
+                                                <div className={`fit-line fit-${match.fit}`}>{fitText(match)}</div>
+                                                <ul className="requirement-list">
+                                                    {match.checks.map(check => {
+                                                        const { icon: Icon, color, label } = CHECK_ICONS[check.status];
+                                                        return (
+                                                            <li key={check.requirement}>
+                                                                <Icon size={18} color={color} strokeWidth={2.5} role="img" aria-label={label} />
+                                                                <span><strong>{check.requirement}</strong><br />{check.reason}</span>
+                                                            </li>
+                                                        );
+                                                    })}
+                                                </ul>
                                             </div>
 
                                             <div className="match-actions">
@@ -262,22 +286,21 @@ const ScholarshipMatcher = () => {
                                                     )}
                                                     {draftingId === match.scholarship.id ? 'Drafting...' : 'Draft Statement'}
                                                 </button>
-                                                <button className="view-btn">
-                                                    Apply Now <ChevronRight size={16} />
-                                                </button>
+                                                {!match.is_sample && <p className="apply-note">Apply through {match.scholarship.provider}.</p>}
                                             </div>
                                         </div>
                                     </motion.div>
                                 ))}
                             </AnimatePresence>
 
-                            {matches.length === 0 && !loading && (
+                            {matchInfo && matches.length === 0 && !loading && (
                                 <div className="empty-state">
                                     <Search size={48} color="#94a3b8" />
-                                    <h3>No matches yet</h3>
-                                    <p>Update your profile with your major and interests to find relevant scholarships.</p>
+                                    <h3>No open scholarships</h3>
+                                    <p>{matchInfo?.closed_count ? `${matchInfo.closed_count} listed earlier have passed their deadline.` : 'Your college has not added any scholarships yet.'}</p>
                                 </div>
                             )}
+                            {matches.length > 0 && matchInfo?.closed_count > 0 && <p className="apply-note">{matchInfo.closed_count} more have passed their deadline and are not shown.</p>}
                         </div>
                     )}
                 </div>
@@ -307,7 +330,7 @@ const ScholarshipMatcher = () => {
                                 </div>
                             </div>
                             <div className="modal-footer">
-                                <p className="disclaimer">Note: This is an AI-generated draft. Please review and personalize it before submitting.</p>
+                                <p className="disclaimer">Note: AI wrote this draft from your profile. Fill in the parts in [brackets] and put it in your own words.</p>
                                 <button onClick={copyToClipboard} className="copy-btn">
                                     {copied ? <Check size={18} /> : <Copy size={18} />}
                                     {copied ? 'Copied!' : 'Copy to Clipboard'}
@@ -326,7 +349,6 @@ const ScholarshipMatcher = () => {
                     setPendingAction(null);
                 }}
                 onConsent={() => {
-                    setHasConsented(true);
                     setShowConsentModal(false);
                     if (pendingAction) {
                         pendingAction();
