@@ -659,6 +659,14 @@ async def register(user: User, session: Session = Depends(get_session)):
         # Set status to 'active' (App is university licensed / free)
         user.subscription_status = "active"
         user.trial_ends_at = None
+
+        # Roles are only ever granted by an administrator
+        user.id = None
+        user.is_admin = False
+        user.is_faculty = False
+        user.is_advisor = False
+        user.is_dean = False
+        user.is_exec = False
         
         user.password_hash = get_password_hash(user.password_hash)
         user.is_active = True
@@ -1760,6 +1768,9 @@ async def get_faculty_students(
     session: Session = Depends(get_session)
 ):
     """Mock endpoint for faculty to see their students and risk levels"""
+    if not (faculty.is_admin or faculty.is_faculty):
+        raise HTTPException(status_code=403, detail="Faculty access only")
+
     # 1. Get all sections for this faculty
     sections_stmt = select(TutoringSection.id).where(TutoringSection.instructor_id == faculty.id)
     section_ids = session.exec(sections_stmt).all()
@@ -1804,6 +1815,9 @@ async def get_faculty_appointments(
     session: Session = Depends(get_session)
 ):
     """Get upcoming appointments for this faculty member"""
+    if not (faculty.is_admin or faculty.is_faculty):
+        raise HTTPException(status_code=403, detail="Faculty access only")
+
     # 1. Get sections where this faculty is instructor
     sections_stmt = select(TutoringSection.id).where(TutoringSection.instructor_id == faculty.id)
     section_ids = session.exec(sections_stmt).all()
@@ -1965,7 +1979,10 @@ from app.models import StudyGroup, Mentorship, MarketplaceItem
 
 # 1. Study Buddy Finder
 @router.get("/social/study-groups", response_model=List[StudyGroup])
-async def get_study_groups(session: Session = Depends(get_session)):
+async def get_study_groups(
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
     return session.exec(select(StudyGroup)).all()
 
 @router.post("/social/study-groups")
@@ -1998,7 +2015,10 @@ async def join_study_group(
 
 # 2. Peer Mentoring
 @router.get("/social/mentors", response_model=List[Mentorship])
-async def get_mentors(session: Session = Depends(get_session)):
+async def get_mentors(
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
     return session.exec(select(Mentorship)).all()
 
 @router.post("/social/mentors")
@@ -2021,7 +2041,10 @@ async def book_mentor(mentor_id: int, current_user: User = Depends(get_current_u
 
 # 3. Textbook Marketplace
 @router.get("/social/marketplace", response_model=List[MarketplaceItem])
-async def get_marketplace_items(session: Session = Depends(get_session)):
+async def get_marketplace_items(
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
     return session.exec(select(MarketplaceItem).where(MarketplaceItem.status == "available")).all()
 
 @router.post("/social/marketplace")
