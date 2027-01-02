@@ -50,6 +50,21 @@
   background: none; border: none; color: #4338ca; font-weight: 700; font-family: inherit; font-size: 0.95rem; cursor: pointer;
 }
 
+.dean-today-link.inline { display: inline; min-height: 0; padding: 0; font-size: inherit; text-align: left; text-decoration: underline; }
+.dean-today-links { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; }
+.dean-today-links .dean-today-link, .dean-today-main > .dean-today-link { min-height: 44px; }
+
+.attention-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; width: 100%; }
+.attention-students { flex-basis: 100%; min-width: 0; font-size: 0.9rem; }
+.attention-students > p { margin-top: 0.6rem; }
+.attention-students-scroll { max-height: 320px; overflow: auto; border: 1px solid #e2e8f0; border-radius: 10px; }
+.attention-students table { width: 100%; border-collapse: collapse; }
+.attention-students th {
+  position: sticky; top: 0; background: #f8fafc; color: #475569; font-size: 0.8rem; text-align: left; padding: 0.55rem 0.75rem;
+}
+.attention-students td { padding: 0.5rem 0.75rem; border-top: 1px solid #f1f5f9; color: #1e293b; vertical-align: top; }
+.attention-students small { display: block; color: #64748b; font-size: 0.78rem; }
+
 .dean-today-chat {
   position: sticky;
   top: 0;

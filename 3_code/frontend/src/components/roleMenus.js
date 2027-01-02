@@ -18,7 +18,7 @@ export const allowedViews = (user) => {
 
 // Pages that belong to one role. Every other page is open to anyone signed in.
 const ROLE_PAGES = {
-    dean: 'dean', advisor: 'advisor', faculty: 'faculty',
+    dean: 'dean', funding: 'dean', advisor: 'advisor', faculty: 'faculty',
     adminPanel: 'admin', adminEdnex: 'admin', adminAgentConfig: 'admin', integration: 'admin',
     quoteGen: 'admin', 'market-intel': 'admin',
 };
@@ -63,6 +63,7 @@ const MENUS = {
         main: [
             { tab: 'dashboard', label: 'Today', icon: Sun },
             ASK,
+            { tab: 'funding', label: 'Funding Radar', icon: Target },
             { tab: 'dean', label: 'College Numbers', icon: TrendingUp },
             CHATS,
         ],
@@ -99,6 +100,7 @@ export const STAFF_CHAT = {
         suggestions: [
             { label: 'What should I look at first?', query: 'What should I look at first today, and why?' },
             { label: 'Which programs need help?', query: 'Which programs have the most students below a 2.5 GPA?' },
+            { label: 'Who is close to finishing?', query: 'How many students are close to an outcome Texas pays for, and what is in their way?' },
             { label: 'What data is missing?', query: 'What data about my college does Aura not have yet?' },
         ],
     },

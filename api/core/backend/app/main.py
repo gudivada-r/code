@@ -266,6 +266,8 @@ app.include_router(router, prefix="/api")
 
 from app.api_tutoring import router as tutoring_router
 app.include_router(tutoring_router, prefix="/api")
+from app.api_campus import router as campus_router
+app.include_router(campus_router, prefix="/api")
 
 try:
     from app.integrations import router as integration_router
