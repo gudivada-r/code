@@ -8,7 +8,6 @@ const Footer = () => {
             <div className="pub-footer-left">
                 <span>© 2026 Aura Academic Intelligence</span>
                 <div className="pub-footer-badges">
-                    <span className="pub-footer-badge">SOC 2</span>
                     <span className="pub-footer-badge">FERPA</span>
                     <span className="pub-footer-badge">HIPAA</span>
                 </div>

@@ -217,7 +217,6 @@ const Login = () => {
 
                     {/* Trust badges */}
                     <div className="trust-row">
-                        <span className="trust-badge">🔒 SOC 2 Compliant</span>
                         <span className="trust-badge">🛡️ FERPA</span>
                         <span className="trust-badge">🏥 HIPAA</span>
                         <span className="trust-badge">✓ EdNex Certified</span>
@@ -398,7 +397,7 @@ const Login = () => {
 
                         <div className="login-security-note">
                             <LockIcon />
-                            256-bit TLS &nbsp;·&nbsp; FERPA-compliant &nbsp;·&nbsp; SOC 2 certified
+                            256-bit TLS &nbsp;·&nbsp; FERPA-compliant
                         </div>
                     </motion.div>
                 </div>
@@ -409,7 +408,6 @@ const Login = () => {
                 <div className="footer-left">
                     <span>© 2026 Aura Academic Intelligence</span>
                     <div className="footer-badges">
-                        <span className="footer-badge">SOC 2</span>
                         <span className="footer-badge">FERPA</span>
                         <span className="footer-badge">HIPAA</span>
                     </div>

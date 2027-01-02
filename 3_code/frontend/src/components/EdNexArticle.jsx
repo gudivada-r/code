@@ -309,7 +309,7 @@ const EdNexArticle = () => {
                                 <span className="feature-title">Security & compliance</span>
                             </div>
                             <ul className="feature-list">
-                                <li>FERPA, SOC 2 Type II, WCAG 2.1 AA</li>
+                                <li>FERPA, WCAG 2.1 AA</li>
                                 <li>SSO via SAML 2.0 and OAuth</li>
                                 <li>Role-based access and audit trails</li>
                                 <li>Cloud-native with 99.9% SLA uptime</li>

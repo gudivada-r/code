@@ -32,7 +32,6 @@ const SecurityPage = () => {
                                 Student data is sacred. Aura is built from the ground up to ensure absolute sovereignty, privacy, and regulatory compliance.
                             </p>
                             <div style={{ display: 'flex', gap: '1rem', marginBottom: '2.5rem' }}>
-                                <div style={{ background: '#e2e8f0', color: '#475569', padding: '0.5rem 1rem', borderRadius: '6px', fontSize: '0.85rem', fontWeight: 'bold' }}>SOC 2 Certified</div>
                                 <div style={{ background: '#e2e8f0', color: '#475569', padding: '0.5rem 1rem', borderRadius: '6px', fontSize: '0.85rem', fontWeight: 'bold' }}>FERPA Compliant</div>
                                 <div style={{ background: '#e2e8f0', color: '#475569', padding: '0.5rem 1rem', borderRadius: '6px', fontSize: '0.85rem', fontWeight: 'bold' }}>HIPAA Compliant</div>
                             </div>
