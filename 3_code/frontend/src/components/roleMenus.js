@@ -74,7 +74,7 @@ const MENUS = {
             { tab: 'integration', label: 'Data Integration', icon: Map },
             { tab: 'adminEdnex', label: 'EdNex Setup', icon: Database },
             { tab: 'adminAgentConfig', label: 'AI Settings', icon: Brain },
-            { tab: 'quoteGen', label: 'Quote Generator', icon: Calculator },
+            { tab: 'quoteGen', label: 'Pricing & Quotes', icon: Calculator },
             { tab: 'market-intel', label: 'Market Intelligence', icon: Target },
             // Kept behind the same switch as before, so they stay hidden during app review
             { tab: 'ednex', label: 'Project EdNex', icon: Briefcase, adminSwitch: true },
