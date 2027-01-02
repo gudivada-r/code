@@ -3,34 +3,39 @@ import api from '../api';
 import { BookOpen, Plus, Trash2, TrendingUp, Award, RefreshCw, Settings, Calendar, ChevronLeft, Check, Loader2, Upload, ScanLine, X, Search, BarChart2 } from 'lucide-react';
 
 import { motion, AnimatePresence } from 'framer-motion';
+import AiConsentModal from './AiConsentModal';
+import StudyError from './StudyError';
+import SyllabusReview from './SyllabusReview';
+import { hasAiConsent, sendStudyFile, studyError } from './studyFiles';
 
 const SyllabusScanModal = ({ course, onClose, onSuccess }) => {
     const [file, setFile] = useState(null);
     const [scanning, setScanning] = useState(false);
-    const [count, setCount] = useState(0);
+    const [found, setFound] = useState(null);
+    const [saved, setSaved] = useState(null);
+    const [error, setError] = useState('');
+    const [showConsent, setShowConsent] = useState(false);
 
     const handleUpload = async () => {
         if (!file) return;
+        if (!hasAiConsent()) {
+            setShowConsent(true);
+            return;
+        }
         setScanning(true);
-        const formData = new FormData();
-        formData.append('file', file);
+        setError('');
         try {
-            const res = await api.post(`/api/courses/${course.id}/upload-syllabus`, formData, {
-                headers: { 'Content-Type': 'multipart/form-data' }
-            });
-            setCount(res.data.events_extracted);
-            setTimeout(() => {
-                onSuccess();
-            }, 2000);
-        } catch (error) {
-            alert("Analysis failed. Please check your API key.");
+            setFound(await sendStudyFile('/api/ai/parse-syllabus', 'syllabus', file, file.name));
+        } catch (err) {
+            setError(studyError(err));
+        } finally {
             setScanning(false);
         }
     };
 
     return (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 200, padding: '1rem' }}>
-            <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="card-white" style={{ width: '100%', maxWidth: '500px' }}>
+            <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="card-white" style={{ width: '100%', maxWidth: '560px', maxHeight: '90vh', overflowY: 'auto' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1.5rem' }}>
                     <div>
                         <h3 style={{ fontSize: '1.25rem', fontWeight: '800', margin: 0 }}>Scan Syllabus</h3>
@@ -39,14 +44,23 @@ const SyllabusScanModal = ({ course, onClose, onSuccess }) => {
                     <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b' }}><X size={20} /></button>
                 </div>
 
-                {count > 0 ? (
+                <StudyError message={error} />
+                {saved ? (
                     <div style={{ textAlign: 'center', padding: '2rem 0' }}>
                         <div style={{ background: '#dcfce7', width: '64px', height: '64px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 1rem' }}>
                             <Check size={32} color="#166534" />
                         </div>
-                        <h4 style={{ fontSize: '1.1rem', fontWeight: '700', color: '#166534' }}>Extracted {count} Events!</h4>
-                        <p style={{ fontSize: '0.9rem', color: '#64748b' }}>Your calendar has been updated with new deadlines.</p>
+                        <h4 style={{ fontSize: '1.1rem', fontWeight: '700', color: '#166534' }}>{saved.added === 1 ? '1 date added' : `${saved.added} dates added`}</h4>
+                        <p style={{ fontSize: '0.9rem', color: '#64748b' }}>{saved.already_there > 0 ? `${saved.already_there} were already on your calendar.` : 'They are on your calendar now.'}</p>
                     </div>
+                ) : found ? (
+                    <SyllabusReview
+                        found={found}
+                        courseId={course.id}
+                        syllabusName={file.name}
+                        onSaved={(result) => { setSaved(result); setTimeout(onSuccess, 2000); }}
+                        onCancel={() => setFound(null)}
+                    />
                 ) : (
                     <>
                         <div 
@@ -59,13 +73,13 @@ const SyllabusScanModal = ({ course, onClose, onSuccess }) => {
                                 background: file ? '#f8fafc' : 'transparent'
                             }}
                         >
-                            <input type="file" onChange={e => setFile(e.target.files[0])} style={{ display: 'none' }} id="syl-upload" />
+                            <input type="file" accept=".pdf,.docx,.txt,image/*" onChange={e => { setFile(e.target.files[0]); setError(''); }} style={{ display: 'none' }} id="syl-upload" />
                             <label htmlFor="syl-upload" style={{ cursor: 'pointer' }}>
                                 <div style={{ background: '#eff6ff', width: '48px', height: '48px', borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 1rem' }}>
                                     <Upload size={24} color="#4f46e5" />
                                 </div>
                                 <div style={{ fontWeight: '700', color: '#1e293b' }}>{file ? file.name : 'Select Syllabus Document'}</div>
-                                <div style={{ fontSize: '0.8rem', color: '#64748b' }}>PDF, Docx or Images accepted</div>
+                                <div style={{ fontSize: '0.8rem', color: '#64748b' }}>PDF, Word or photo</div>
                             </label>
                         </div>
 
@@ -89,11 +103,16 @@ const SyllabusScanModal = ({ course, onClose, onSuccess }) => {
                             }}
                         >
                             {scanning ? <Loader2 className="animate-spin" size={18} /> : <ScanLine size={18} />}
-                            {scanning ? 'AI Analyzing...' : 'Begin Smart Scan'}
+                            {scanning ? 'Reading your syllabus...' : 'Scan Syllabus'}
                         </button>
                     </>
                 )}
             </motion.div>
+            <AiConsentModal
+                isOpen={showConsent}
+                onClose={() => setShowConsent(false)}
+                onConsent={() => { setShowConsent(false); handleUpload(); }}
+            />
         </div>
     );
 };

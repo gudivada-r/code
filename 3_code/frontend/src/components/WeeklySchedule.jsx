@@ -17,7 +17,9 @@ const WeeklySchedule = ({ onBack }) => {
     const fetchEvents = async () => {
         try {
             const res = await api.get('/api/calendar/events');
-            setEvents(res.data);
+            // Dates that have passed would push the coming ones off the list
+            const today = new Date(new Date().setHours(0, 0, 0, 0));
+            setEvents(res.data.filter(ev => new Date(ev.event_date) >= today));
         } catch (error) {
             console.error("Failed to fetch events", error);
         } finally {
@@ -96,10 +98,10 @@ const WeeklySchedule = ({ onBack }) => {
                             <AlertCircle size={20} /> AI Syllabus Deadlines
                         </h3>
                         {events.length === 0 ? (
-                            <p style={{ fontSize: '0.9rem', color: '#a16207' }}>No deadlines found. Scan a syllabus in the Courses tab to populate this list.</p>
+                            <p style={{ fontSize: '0.9rem', color: '#a16207' }}>No upcoming deadlines. Scan a syllabus to add yours.</p>
                         ) : (
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                                {events.slice(0, 10).map(ev => (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', maxHeight: '600px', overflowY: 'auto' }}>
+                                {events.map(ev => (
                                     <motion.div 
                                         initial={{ opacity: 0, x: 20 }}
                                         animate={{ opacity: 1, x: 0 }}
