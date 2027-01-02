@@ -102,7 +102,7 @@ const Support = ({ onBack }) => {
                     />
                     <FAQItem
                         question="Is my academic data secure?"
-                        answer="Absolutely. We use enterprise-grade encryption to protect all your data. Your academic records are only used to provide you with personalized recommendations."
+                        answer="Your data is encrypted while it travels between your device and Aura. Your academic records are only used to provide you with personalized recommendations."
                     />
                     <FAQItem
                         question="How is my course data updated?"

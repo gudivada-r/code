@@ -17,7 +17,7 @@ const QuoteGenerator = ({ onBack }) => {
             setupFee: 5000,
             icon: Zap,
             color: '#6366f1',
-            desc: 'Hybrid Cloud Reasoning with Privacy Gateway'
+            desc: 'Cloud AI with Consent Before Chat'
         },
         vault: {
             name: 'Aura Vault',
@@ -386,7 +386,7 @@ const QuoteGenerator = ({ onBack }) => {
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '1.5rem' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', background: '#f8fafc', padding: '1rem', borderRadius: '12px' }}>
                                 <Shield size={20} color={current.color} />
-                                <span style={{ fontSize: '0.85rem', fontWeight: '700', color: '#475569' }}>FERPA / SOC2</span>
+                                <span style={{ fontSize: '0.85rem', fontWeight: '700', color: '#475569' }}>Designed to support FERPA</span>
                             </div>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', background: '#f8fafc', padding: '1rem', borderRadius: '12px' }}>
                                 <Zap size={20} color={current.color} />

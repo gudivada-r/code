@@ -164,7 +164,7 @@ const AumtechAnimation = () => (
       <NodeBox x={COL2} y={ROW3}      label="Vector DB"   sub="pgvector · RAG"   color={GREEN} />
 
       <NodeBox x={COL3} y={ROW1}      label="API Gateway"  sub="FastAPI · OAuth2"    color={PURPLE} />
-      <NodeBox x={COL3} y={ROW2 + 20} label="LLM Engine"   sub="Gemini · Privacy GW" color={PINK} />
+      <NodeBox x={COL3} y={ROW2 + 20} label="LLM Engine"   sub="Google Gemini" color={PINK} />
 
       {/* Output: Aura App */}
       <g>
@@ -179,13 +179,13 @@ const AumtechAnimation = () => (
           fontFamily="'Inter',system-ui,sans-serif">Student UI</text>
       </g>
 
-      {/* Privacy Gateway badge */}
+      {/* AI consent badge */}
       <g>
         <rect x={COL3 - 65} y={ROW2 + 95} width={130} height={26}
           rx="8" fill="#160d2a" stroke={PURPLE} strokeWidth="1" />
         <text x={COL3} y={ROW2 + 113} textAnchor="middle"
           fontSize="9.5" fontWeight="700" fill={PURPLE} letterSpacing="0.04em"
-          fontFamily="'Inter',system-ui,sans-serif">🔒 Privacy Gateway</text>
+          fontFamily="'Inter',system-ui,sans-serif">🔒 Consent for AI chat</text>
       </g>
 
       {/* ── Legend ── */}

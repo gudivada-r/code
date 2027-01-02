@@ -178,7 +178,7 @@ const Login = () => {
                                 <span className="hero-brand-name">Your Campus Co-Pilot</span>
                             </div>
                             <p className="hero-description">
-                                Unify structured SIS data and unstructured academic content into a single sovereign knowledge graph. Aura empowers students, faculty, and administrators with proactive, compliant AI workflows.
+                                Unify structured SIS data and unstructured academic content into a single sovereign knowledge graph. Aura empowers students, faculty, and administrators with proactive AI workflows.
                             </p>
                         </div>
                     </div>
@@ -204,23 +204,22 @@ const Login = () => {
                                 <span className="feature-badge">A</span>
                                 <h4>Administrative Hub</h4>
                             </div>
-                            <p>Analyze university-wide trends while guaranteeing air-gapped FERPA and HIPAA compliance. Seamless tracking mechanism to gauge retention and intervene predictively.</p>
+                            <p>Analyze university-wide trends with a separate view for each role, designed to support FERPA. Seamless tracking mechanism to gauge retention and intervene predictively.</p>
                         </div>
                         <div className="feature-card">
                             <div className="feature-card-header">
                                 <span className="feature-badge">P</span>
                                 <h4>Secure Architecture</h4>
                             </div>
-                            <p>With Aura Vault &amp; Prism layers, sensitive PII scrubbing is natively handled on local infrastructures before executing complex cloud inferences, preserving total data sovereignty.</p>
+                            <p>Aura asks for your consent before AI chat and tells you what is shared with Google Gemini, the AI service behind it. Data is encrypted on its way to and from Aura.</p>
                         </div>
                     </div>
 
                     {/* Trust badges */}
                     <div className="trust-row">
-                        <span className="trust-badge">🔒 SOC 2 Compliant</span>
-                        <span className="trust-badge">🛡️ FERPA</span>
-                        <span className="trust-badge">🏥 HIPAA</span>
-                        <span className="trust-badge">✓ EdNex Certified</span>
+                        <span className="trust-badge">🛡️ Designed to support FERPA</span>
+                        <span className="trust-badge">💬 Consent before AI chat</span>
+                        <span className="trust-badge">✓ Works with EdNex</span>
                     </div>
                 </div>
 
@@ -398,7 +397,7 @@ const Login = () => {
 
                         <div className="login-security-note">
                             <LockIcon />
-                            256-bit TLS &nbsp;·&nbsp; FERPA-compliant &nbsp;·&nbsp; SOC 2 certified
+                            Encrypted connection &nbsp;·&nbsp; Designed to support FERPA
                         </div>
                     </motion.div>
                 </div>
@@ -409,9 +408,7 @@ const Login = () => {
                 <div className="footer-left">
                     <span>© 2026 Aura Academic Intelligence</span>
                     <div className="footer-badges">
-                        <span className="footer-badge">SOC 2</span>
-                        <span className="footer-badge">FERPA</span>
-                        <span className="footer-badge">HIPAA</span>
+                        <span className="footer-badge">Designed to support FERPA</span>
                     </div>
                 </div>
 
