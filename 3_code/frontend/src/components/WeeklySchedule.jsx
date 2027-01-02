@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Calendar, Clock, MapPin, User, ChevronLeft, ChevronRight, Filter, AlertCircle, CheckCircle, Clock4 } from 'lucide-react';
 import api from '../api';
+import { SampleNotice } from './SampleNotice';
 
 const WeeklySchedule = ({ onBack }) => {
     const [events, setEvents] = useState([]);
@@ -36,6 +37,7 @@ const WeeklySchedule = ({ onBack }) => {
 
     return (
         <div style={{ maxWidth: '1400px', margin: '0 auto', padding: '1rem' }}>
+            <div style={{ marginBottom: '1.5rem' }}><SampleNotice>Class times are not connected yet, so the classes shown are examples. Dates you added yourself are real.</SampleNotice></div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
                     <button 

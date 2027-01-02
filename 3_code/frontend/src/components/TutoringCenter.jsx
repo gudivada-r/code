@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import api from '../api';
+import { SampleNotice } from './SampleNotice';
 import { BookOpen, Calendar, Clock, Upload, CheckCircle, AlertCircle, RefreshCw, ChevronLeft, Star, User } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -59,7 +60,6 @@ const TutoringCenter = ({ onBack }) => {
             console.error("Roster sync failed", err);
             // Even if sync fails, load demo data so UI is never broken
             setCourses(DEMO_COURSES);
-            setRosterVerified(true);
         } finally {
             setSyncing(false);
         }
@@ -72,16 +72,15 @@ const TutoringCenter = ({ onBack }) => {
             const data = res.data;
             if (data && data.length > 0) {
                 setCourses(data);
+                setRosterVerified(true);
             } else {
-                // Fall back to demo courses so the screen is never empty
+                // Fall back to demo courses so the screen is never empty. They are labeled as samples.
                 setCourses(DEMO_COURSES);
             }
-            setRosterVerified(true);
         } catch (err) {
             console.error("Failed to fetch courses", err);
             // Never show stuck loading — use demo fallback
             setCourses(DEMO_COURSES);
-            setRosterVerified(true);
         } finally {
             setLoading(false);
         }
@@ -145,6 +144,7 @@ const TutoringCenter = ({ onBack }) => {
 
     return (
         <div style={{ maxWidth: '1000px', margin: '0 auto', paddingBottom: '3rem' }}>
+            {courses === DEMO_COURSES && <div style={{ marginBottom: '1.5rem' }}><SampleNotice>We could not find your courses, so the courses below are examples. Tutor names are examples too.</SampleNotice></div>}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
                     {onBack && (

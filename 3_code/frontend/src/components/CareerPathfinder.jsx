@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Briefcase, FileText, Target, ChevronRight, Award, Upload, Download, Search, CheckCircle, BarChart2, ChevronLeft, BellRing, Bell, ExternalLink, Zap, Calendar, MapPin, Users, MessageSquare, AlertTriangle, BookOpen, Star, TrendingUp, GraduationCap } from 'lucide-react';
 import api from '../api';
+import { SampleNotice } from './SampleNotice';
 
 // ─── Course Catalog (skill → course mapping) ───────────────────────────────
 const COURSE_CATALOG = {
@@ -253,6 +254,7 @@ const CareerPathfinder = ({ onBack, onNavigate }) => {
             </div>
 
             {/* Content Area */}
+            {['events', 'pathways'].includes(activeTab) && <div style={{ marginBottom: '1.5rem' }}><SampleNotice>The people, employers, salaries and dates here are examples.</SampleNotice></div>}
             <AnimatePresence mode="wait">
                 {activeTab === 'jobs' && (
                     <motion.div key="jobs" variants={tabVariants} initial="hidden" animate="visible" exit="exit">

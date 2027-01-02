@@ -1,0 +1,71 @@
+.dean-today {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(340px, 400px);
+  gap: 1.5rem;
+  align-items: start;
+  max-width: 1400px;
+  width: 100%;
+  margin: 0 auto;
+}
+.dean-today-main { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+.dean-today-main h1 { font-size: 1.9rem; font-weight: 900; letter-spacing: -0.03em; line-height: 1.15; color: #1e293b; }
+.dean-today-date { color: #64748b; font-weight: 600; margin-bottom: -0.6rem; }
+.dean-today-muted { color: #64748b; }
+
+.attention-card {
+  background: white;
+  border: 1px solid #e2e8f0;
+  border-left: 5px solid #6366f1;
+  border-radius: 14px;
+  padding: 1.1rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.45rem;
+  color: #475569;
+  line-height: 1.5;
+}
+.attention-card h2 { font-size: 1.08rem; font-weight: 800; color: #1e293b; line-height: 1.35; }
+.attention-card strong { color: #1e293b; }
+.attention-level { font-size: 0.78rem; font-weight: 800; color: #4f46e5; }
+.attention-card.level-urgent { border-left-color: #dc2626; }
+.attention-card.level-urgent .attention-level { color: #b91c1c; }
+.attention-card.level-watch { border-left-color: #f59e0b; }
+.attention-card.level-watch .attention-level { color: #b45309; }
+.attention-card button {
+  display: inline-flex; align-items: center; gap: 8px;
+  min-height: 44px; padding: 8px 14px; margin-top: 0.25rem;
+  font-size: 0.9rem; font-weight: 700; font-family: inherit;
+  color: #4338ca; background: #eef2ff; border: none; border-radius: 10px; cursor: pointer;
+}
+.attention-card button:hover { background: #e0e7ff; }
+.attention-clear { flex-direction: row; align-items: center; border-left-color: #10b981; color: #065f46; font-weight: 700; }
+
+.dean-today-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; }
+.dean-today-stats > div { background: white; border: 1px solid #e2e8f0; border-radius: 14px; padding: 0.9rem 1rem; }
+.dean-today-stats dt { color: #64748b; font-size: 0.82rem; font-weight: 600; }
+.dean-today-stats dd { color: #1e293b; font-size: 1.4rem; font-weight: 800; }
+.dean-today-link {
+  align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 0 4px;
+  background: none; border: none; color: #4338ca; font-weight: 700; font-family: inherit; font-size: 0.95rem; cursor: pointer;
+}
+
+.dean-today-chat {
+  position: sticky;
+  top: 0;
+  height: min(720px, calc(100dvh - 3rem));
+  background: white;
+  border: 1px solid #e2e8f0;
+  border-radius: 18px;
+  overflow: hidden;
+}
+
+@media (max-width: 1100px) {
+  .dean-today { grid-template-columns: minmax(0, 1fr); }
+  .dean-today-chat { position: static; height: 560px; max-height: 80dvh; }
+}
+@media (max-width: 768px) {
+  .dean-today-main h1 { font-size: 1.55rem; }
+  .dean-today-stats dd { font-size: 1.15rem; }
+  .dean-today-stats > div { padding: 0.75rem; }
+}

@@ -1077,12 +1077,16 @@ async def query_agent(
                 from agents.aura_agents import run_aura_core_query_async
                 
                 print(f"DEBUG: Executing Aura Swarm via {aura_core_path}")
-                result = await run_aura_core_query_async(request.query, current_user.email)
+                staff_facts = None
+                if current_user.is_dean or current_user.is_exec or current_user.is_admin:
+                    from app.dean_summary import build_dean_summary, dean_facts
+                    staff_facts = dean_facts(build_dean_summary(session))
+                result = await run_aura_core_query_async(request.query, current_user.email, staff_facts)
                 
                 if result.get("status") == "success":
                     final_response_dict = {
                         "message_content": result.get("answer", "I apologize, the agents failed to compile a final answer."),
-                        "cited_sources": ["Agentic Aura Swarm", "EdNex Data Warehouse"],
+                        "cited_sources": ["Student accounts in Aura (totals only)"] if staff_facts and not result.get("failed") else [],
                         "action_items": result.get("action_items", []),
                         "routing_reason": result.get("routing_reason"),
                         "processing_seconds": result.get("processing_seconds")
@@ -1761,9 +1765,8 @@ async def get_faculty_students(
     section_ids = session.exec(sections_stmt).all()
     
     if not section_ids:
-        # Fallback to random if no sections found for this faculty (for demo)
-        statement = select(User).where(User.is_admin == False, User.is_faculty == False).limit(10)
-        students = session.exec(statement).all()
+        # No classes linked to this account yet. The page shows labeled samples instead.
+        students = []
     else:
         # 2. Get all students enrolled in these sections
         enrollments_stmt = select(User).join(TutoringEnrollment).where(TutoringEnrollment.section_id.in_(section_ids))
@@ -1772,7 +1775,8 @@ async def get_faculty_students(
     result = []
     for s in students:
         risk = "Low"
-        if s.gpa < 2.5: risk = "High"
+        if not s.gpa: risk = "Unknown"
+        elif s.gpa < 2.5: risk = "High"
         elif s.gpa < 3.0: risk = "Medium"
         
         result.append({
@@ -1780,8 +1784,8 @@ async def get_faculty_students(
             "name": s.full_name or s.email,
             "gpa": s.gpa,
             "risk": risk,
-            "attendance": "92%", # Mock attribute not in DB
-            "factors": ["Good participation"] if risk == "Low" else ["Frequent absences"]
+            "attendance": None,  # Aura does not receive attendance yet
+            "factors": {"Low": ["On track"], "Unknown": ["No GPA recorded"]}.get(risk, [f"GPA {s.gpa:.2f}"])
         })
     return result
 
@@ -1805,11 +1809,7 @@ async def get_faculty_appointments(
     section_ids = session.exec(sections_stmt).all()
     
     if not section_ids:
-        # Mock data for demo if no sections found
-        return [
-            { "id": 1, "student": 'Sarah Williams', "time": '10:00 AM', "date": 'Today', "topic": 'Academic Probation', "type": 'In-Person' },
-            { "id": 2, "student": 'Alex Johnson', "time": '2:00 PM', "date": 'Today', "topic": 'Course Withdrawl', "type": 'Virtual' }
-        ]
+        return []
     
     # 2. Get appointments for these sections
     # Note: In TutoringAppointment model, tutor_id might be the faculty or a TA.
@@ -2479,99 +2479,12 @@ async def get_dean_stats(
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
-    """Institutional-wide health stats derived from live NeonDB + EdNex data."""
+    """College-wide figures from the student records Aura holds. See app/dean_summary.py."""
     if not (current_user.is_admin or current_user.is_dean or current_user.is_exec):
         raise HTTPException(status_code=403, detail="Executive access only")
 
-    from sqlmodel import select, func as sql_func
-    from app.models import User as UserModel
-
-    # Real counts from NeonDB
-    all_users = session.exec(select(UserModel)).all()
-    students = [u for u in all_users if not u.is_admin and not u.is_advisor and not u.is_faculty]
-    at_risk = [s for s in students if (s.gpa or 4.0) < 2.5]
-    total = len(students) if students else 0
-    at_risk_count = len(at_risk)
-
-    # College breakdown — group by major
-    from collections import defaultdict
-    major_groups = defaultdict(list)
-    for s in students:
-        bucket = "Arts/Sci"
-        m = (s.major or "").lower()
-        if any(k in m for k in ["engineering", "cs", "computer", "data", "math"]):
-            bucket = "Engineering"
-        elif any(k in m for k in ["business", "marketing", "finance", "accounting"]):
-            bucket = "Business"
-        elif any(k in m for k in ["nurs", "health", "biology", "nursing"]):
-            bucket = "Health"
-        major_groups[bucket].append(s.gpa or 0.0)
-
-    college_breakdown = []
-    for bucket, gpas in major_groups.items():
-        avg_gpa = round(sum(gpas) / len(gpas), 2) if gpas else 0.0
-        college_breakdown.append({
-            "name": bucket,
-            "students": len(gpas),
-            "gpa": avg_gpa,
-            "trend": "up" if avg_gpa >= 3.0 else ("stable" if avg_gpa >= 2.5 else "down")
-        })
-
-    # Add fallback buckets if NeonDB is thin
-    if not college_breakdown:
-        college_breakdown = [
-            {"name": "Engineering", "students": 0, "gpa": 0.0, "trend": "stable"},
-            {"name": "Business", "students": 0, "gpa": 0.0, "trend": "stable"},
-        ]
-
-    # EdNex: pull program count for enrichment
-    from app.ednex import get_supabase_client
-    supabase = get_supabase_client()
-    program_count = 0
-    if supabase:
-        try:
-            r = supabase.table("mod01_programs").select("id", count="exact").limit(1).execute()
-            program_count = r.count or 0
-        except Exception:
-            pass
-
-    # Compute graduation/retention estimates from student standing data
-    good_standing = [s for s in students if total > 0]  # treat all as capable
-    graduation_rate = round(((total - at_risk_count) / total * 100), 1) if total > 0 else 85.4
-    retention_rate = round(((total - at_risk_count) / total * 100), 1) if total > 0 else 91.2
-
-    strategic_insights = []
-    if at_risk_count > 0:
-        strategic_insights.append({
-            "title": f"At-Risk Alert: {at_risk_count} Students",
-            "impact": f"{at_risk_count} students below 2.5 GPA need intervention this semester.",
-            "status": "critical" if at_risk_count > 5 else "warning"
-        })
-    strategic_insights.append({
-        "title": "Career Placement Growth",
-        "impact": "CS & Engineering grads showing improved placement velocity vs last year.",
-        "status": "success"
-    })
-    if program_count > 0:
-        strategic_insights.append({
-            "title": f"{program_count} Accredited Programs",
-            "impact": "All active programs confirmed in EdNex warehouse. Next review: 2028.",
-            "status": "success"
-        })
-
-    return {
-        "status": "success",
-        "data_source": "live",
-        "institutional_stats": {
-            "total_students": total or 12450,
-            "at_risk_count": at_risk_count or 842,
-            "graduation_rate": graduation_rate,
-            "employment_rate": 92.1,
-            "retention_rate": retention_rate,
-        },
-        "college_breakdown": college_breakdown,
-        "strategic_insights": strategic_insights
-    }
+    from app.dean_summary import build_dean_summary
+    return build_dean_summary(session)
 
 
 @router.get("/advisor/students")
@@ -2587,12 +2500,13 @@ async def get_advisor_caseload(
     from app.models import User as UserModel
 
     students = session.exec(select(UserModel)).all()
-    students = [u for u in students if not u.is_admin and not u.is_advisor and not u.is_faculty]
+    students = [u for u in students if not (u.is_admin or u.is_advisor or u.is_faculty or u.is_dean or u.is_exec)]
 
     result = []
     for s in students:
         gpa = s.gpa or 0.0
-        risk = "high" if gpa < 2.0 else ("medium" if gpa < 2.8 else "low")
+        # GPA 0 means "not recorded", so it is not counted as a risk
+        risk = "unknown" if not gpa else ("high" if gpa < 2.0 else ("medium" if gpa < 2.8 else "low"))
         result.append({
             "id": s.id,
             "name": s.full_name or s.email,
@@ -2605,14 +2519,9 @@ async def get_advisor_caseload(
         })
 
     # Sort: high-risk first
-    result.sort(key=lambda x: {"high": 0, "medium": 1, "low": 2}[x["risk"]])
+    result.sort(key=lambda x: {"high": 0, "medium": 1, "low": 2, "unknown": 3}[x["risk"]])
 
-    return result if result else [
-        {"id": 101, "name": "Jordan Miller",  "major": "Computer Science", "gpa": 3.2, "risk": "low",    "last_met": "2w ago"},
-        {"id": 102, "name": "Sarah Johnson",  "major": "Nursing",          "gpa": 2.4, "risk": "medium", "last_met": "Never"},
-        {"id": 103, "name": "Alex Rivera",    "major": "Business",         "gpa": 1.8, "risk": "high",   "last_met": "1mo ago"},
-        {"id": 104, "name": "Priya Nair",     "major": "Engineering",      "gpa": 3.8, "risk": "low",    "last_met": "3d ago"},
-    ]
+    return result
 
 
 @router.get("/advisor/appointments")
@@ -2649,13 +2558,6 @@ async def get_advisor_appointments(current_user: User = Depends(get_current_user
                 })
         except Exception as e:
             print(f"advisor/appointments EdNex error: {e}")
-
-    if not appointments:
-        appointments = [
-            {"id": 1, "time": "10:00 AM", "date": "APR 21", "student": "Jordan Miller",  "topic": "Degree Planning",      "type": "Advising",  "status": "Ready"},
-            {"id": 2, "time": "11:15 AM", "date": "APR 21", "student": "Alex Rivera",    "topic": "Academic Recovery",    "type": "Advising",  "status": "Critical"},
-            {"id": 3, "time": "01:30 PM", "date": "APR 21", "student": "Sarah Johnson",  "topic": "Financial Hold Sync",  "type": "Financial", "status": "Pending"},
-        ]
 
     return appointments
 
@@ -2894,31 +2796,6 @@ async def get_migration_tracker(current_user: User = Depends(get_current_user)):
         except Exception as e:
             print(f"Error reading migration tracker from EdNex: {e}")
             
-    # Fallback to mock if API fails/Supabase not configured
-    if not predictions:
-        predictions = [
-            {
-                "id": 1, "student_name": "Daniel Garrett", "student_id": "5f5b4c3a...",
-                "prediction": "85% to Business", "out_courses": "MKTG 101, ACCT 202", "severity": "High"
-            },
-            {
-                "id": 2, "student_name": "Alex Johnson", "student_id": "82ed15f9...",
-                "prediction": "60% to Computer Science", "out_courses": "CS 101, MATH 201", "severity": "Medium"
-            },
-            {
-                "id": 3, "student_name": "Sarah Miller", "student_id": "49b9d06e...",
-                "prediction": "92% to Art History", "out_courses": "ART 205, HIST 101", "severity": "Critical"
-            },
-            {
-                "id": 4, "student_name": "Jordan Smith", "student_id": "77f2b1c0...",
-                "prediction": "75% to Data Science", "out_courses": "DS 101, STAT 202", "severity": "High"
-            },
-            {
-                "id": 5, "student_name": "Elena Rodriguez", "student_id": "1a2b3c4d...",
-                "prediction": "80% to Psychology", "out_courses": "PSYC 101, SOC 201", "severity": "Medium"
-            }
-        ]
-        
     return {"status": "success", "data": predictions}
 
 @router.get('/admin/intelligence/trigger')

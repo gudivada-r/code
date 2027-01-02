@@ -22,7 +22,12 @@ const ESCALATE_LABELS = {
     'career-advisor': { label: 'Escalate to Career Counselor',   short: 'Career Counselor (L2)' },
 };
 
-const ChatInterface = ({ mode, initialSessionId = null, prefilledData = null, onNavigate, onDismissMode }) => {
+/**
+ * persona:  { title, sub, suggestions } for staff, who get no student shortcuts or "escalate" buttons.
+ * compact:  for a side panel. Hides the status bar and attachments, and asks for AI consent on first send.
+ * question: { id, text } sends `text` once each time `id` changes.
+ */
+const ChatInterface = ({ mode, initialSessionId = null, prefilledData = null, onNavigate, onDismissMode, persona = null, compact = false, question = null }) => {
     const [messages, setMessages] = useState([]);
     const [input, setInput] = useState('');
     const [loading, setLoading] = useState(false);
@@ -34,8 +39,9 @@ const ChatInterface = ({ mode, initialSessionId = null, prefilledData = null, on
     const [showSuggestions, setShowSuggestions] = useState(true);
     const messagesEndRef = useRef(null);
     const fileInputRef = useRef(null);
+    const pendingText = useRef(null); // a message waiting for AI consent
 
-    const suggestons = [
+    const suggestons = persona?.suggestions || [
         { label: "Check my GPA", query: "What is my current cumulative GPA?" },
         { label: "Holds & Alerts", query: "Do I have any administrative holds or academic alerts?" },
         { label: "Next Deadline", query: "When is my next major assignment or form deadline?" },
@@ -44,7 +50,8 @@ const ChatInterface = ({ mode, initialSessionId = null, prefilledData = null, on
     ];
 
     const scrollToBottom = () => {
-        messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+        if (messages.length === 0) return; // don't move the page when the chat is only opened
+        messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
 
     useEffect(scrollToBottom, [messages]);
@@ -65,7 +72,7 @@ const ChatInterface = ({ mode, initialSessionId = null, prefilledData = null, on
         }
         
         // Apple Compliance: Proactively show consent if not yet granted
-        if (!hasConsented) {
+        if (!hasConsented && !compact) {
             const timer = setTimeout(() => setShowConsentModal(true), 1000);
             return () => clearTimeout(timer);
         }
@@ -100,18 +107,17 @@ const ChatInterface = ({ mode, initialSessionId = null, prefilledData = null, on
         }
     };
 
-    const sendMessage = async (e) => {
-        e.preventDefault();
-        
-        if (!hasConsented) {
+    const sendMessage = async (text, consented = hasConsented) => {
+        if (loading || (!text.trim() && !attachment)) return;
+
+        if (!consented) {
+            pendingText.current = text;
             setShowConsentModal(true);
             return;
         }
 
-        if (!input.trim() && !attachment) return;
-
         // Optimistic Update
-        let displayContent = input;
+        let displayContent = text;
         if (attachment) displayContent += `\n[Attached: ${attachment.name}]`;
 
         const userMsg = { sender: 'user', content: displayContent };
@@ -143,7 +149,7 @@ const ChatInterface = ({ mode, initialSessionId = null, prefilledData = null, on
 
             // Send Query
             const payload = {
-                query: input || "Analyze the attached document.", // Fallback if only file sent
+                query: text || "Analyze the attached document.", // Fallback if only file sent
                 session_id: activeSessionId,
                 file_id: fileId
             };
@@ -156,7 +162,8 @@ const ChatInterface = ({ mode, initialSessionId = null, prefilledData = null, on
 
             setMessages(prev => [...prev, { sender: 'ai', ...response.data }]);
         } catch (error) {
-            setMessages(prev => [...prev, { sender: 'ai', message_content: `[DEBUG] Request failed: ${error.message} (Status: ${error.response?.status})` }]);
+            console.error('Chat request failed:', error);
+            setMessages(prev => [...prev, { sender: 'ai', message_content: "Sorry, I couldn't answer that. Please try again in a moment." }]);
         } finally {
             setLoading(false);
             setThinkingStep(0);
@@ -166,18 +173,23 @@ const ChatInterface = ({ mode, initialSessionId = null, prefilledData = null, on
     const handleConsent = () => {
         setHasConsented(true);
         setShowConsentModal(false);
-        if (input.trim() || attachment) {
-            sendMessage({ preventDefault: () => {} });
-        }
+        const text = pendingText.current ?? input;
+        pendingText.current = null;
+        sendMessage(text, true);
     };
 
-    const runSuggestion = (query) => {
-        setInput(query);
-        sendMessage({ preventDefault: () => {} });
+    const closeConsent = () => {
+        pendingText.current = null;
+        setShowConsentModal(false);
     };
+
+    useEffect(() => {
+        if (question?.text) sendMessage(question.text);
+    }, [question?.id]);
 
     const getIntro = () => {
         if (activeSessionId) return null;
+        if (persona && !mode) return persona;
         if (mode === 'tutor') return { title: "Hello! I am The Tutor.", sub: "I can help you understand course material, review essays, and solve problems." };
         if (mode === 'admin') return { title: "Hello! I am The Admin.", sub: "Ask me about forms, deadlines, financial aid, and registration." };
         if (mode === 'fafsa') return { title: "Hello! I am your FAFSA Expert.", sub: "I can guide you through the FAFSA application, explain financial terms, and help with tax data questions." };
@@ -191,8 +203,9 @@ const ChatInterface = ({ mode, initialSessionId = null, prefilledData = null, on
     return (
         <div className="chat-container glass" style={{ display: 'flex', flexDirection: 'column', height: '100%', borderRadius: 0, boxShadow: 'none', border: 'none', background: '#fcfdff' }}>
             
+            {compact && <div style={{ padding: '0.9rem 1.25rem', borderBottom: '1px solid #f1f5f9', fontWeight: '800', color: '#1e293b', display: 'flex', alignItems: 'center', gap: '8px' }}><Brain size={18} color="#4f46e5" /> Ask Aura</div>}
             {/* NOVEL AGENT STATUS BAR */}
-            <div style={{ 
+            {!compact && !persona && <div style={{ 
                 padding: '0.75rem 1.5rem', 
                 background: '#ffffff', 
                 borderBottom: '1px solid #f1f5f9', 
@@ -251,11 +264,11 @@ const ChatInterface = ({ mode, initialSessionId = null, prefilledData = null, on
                         <ShieldAlert size={14} /> {mode && ESCALATE_LABELS[mode] ? ESCALATE_LABELS[mode].label : 'Escalate to L2 Human'}
                     </button>
                 </div>
-            </div>
+            </div>}
 
             <div style={{ 
                 flex: 1, 
-                padding: window.innerWidth <= 768 ? '1rem' : '2rem', 
+                padding: compact || window.innerWidth <= 768 ? '1rem' : '2rem', 
                 overflowY: 'auto', 
                 display: 'flex', 
                 flexDirection: 'column', 
@@ -266,12 +279,12 @@ const ChatInterface = ({ mode, initialSessionId = null, prefilledData = null, on
                         <motion.div 
                             initial={{ scale: 0.9, opacity: 0 }}
                             animate={{ scale: 1, opacity: 1 }}
-                            style={{ background: 'white', padding: '2.5rem', borderRadius: '32px', border: '1px solid #f1f5f9', boxShadow: '0 20px 25px -5px rgba(0,0,0,0.05)', maxWidth: '500px', margin: '0 auto' }}
+                            style={compact ? { padding: '0.5rem' } : { background: 'white', padding: '2.5rem', borderRadius: '32px', border: '1px solid #f1f5f9', boxShadow: '0 20px 25px -5px rgba(0,0,0,0.05)', maxWidth: '500px', margin: '0 auto' }}
                         >
-                            <div style={{ width: '70px', height: '70px', background: 'var(--hero-gradient)', borderRadius: '22px', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 1.5rem auto', color: 'white' }}>
+                            {!compact && <div style={{ width: '70px', height: '70px', background: 'var(--hero-gradient)', borderRadius: '22px', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 1.5rem auto', color: 'white' }}>
                                 <Brain size={36} />
-                            </div>
-                            <h3 style={{ fontSize: '1.5rem', fontWeight: '800', marginBottom: '0.75rem', color: '#1e293b' }}>{intro.title}</h3>
+                            </div>}
+                            <h3 style={{ fontSize: compact ? '1.15rem' : '1.5rem', fontWeight: '800', marginBottom: '0.75rem', color: '#1e293b' }}>{intro.title}</h3>
                             <p style={{ color: '#64748b', lineHeight: '1.6' }}>{intro.sub}</p>
                         </motion.div>
 
@@ -282,17 +295,18 @@ const ChatInterface = ({ mode, initialSessionId = null, prefilledData = null, on
                                     initial={{ opacity: 0, y: 10 }}
                                     animate={{ opacity: 1, y: 0 }}
                                     exit={{ opacity: 0, height: 0 }}
-                                    style={{ marginTop: '2.5rem', display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '0.75rem', maxWidth: '700px', margin: '2.5rem auto 0 auto' }}
+                                    style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '0.75rem', maxWidth: '700px', margin: compact ? '1rem auto 0 auto' : '2.5rem auto 0 auto' }}
                                 >
                                     {suggestons.map((s, i) => (
                                         <button
                                             key={i}
-                                            onClick={() => runSuggestion(s.query)}
+                                            onClick={() => sendMessage(s.query)}
                                             style={{
                                                 padding: '10px 20px',
                                                 background: '#ffffff',
                                                 border: '1px solid #e2e8f0',
                                                 borderRadius: '30px',
+                                                fontFamily: 'inherit',
                                                 fontSize: '0.85rem',
                                                 fontWeight: '600',
                                                 color: '#1e293b',
@@ -374,7 +388,7 @@ const ChatInterface = ({ mode, initialSessionId = null, prefilledData = null, on
                                     )}
 
 
-                                     <div style={{ marginTop: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid #f1f5f9', paddingTop: '1rem' }}>
+                                     {!persona && <div style={{ marginTop: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid #f1f5f9', paddingTop: '1rem' }}>
                                          <span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>Still need help?</span>
                                          <button 
                                              onClick={() => onNavigate && onNavigate('book-advisor')}
@@ -384,7 +398,7 @@ const ChatInterface = ({ mode, initialSessionId = null, prefilledData = null, on
                                          >
                                              <User size={14} /> {mode && ESCALATE_LABELS[mode] ? ESCALATE_LABELS[mode].short : 'Escalate to Human Advisor (L2)'}
                                          </button>
-                                     </div>
+                                     </div>}
                                 </div>
                             )}
                         </div>
@@ -410,8 +424,8 @@ const ChatInterface = ({ mode, initialSessionId = null, prefilledData = null, on
             </div>
 
             <div style={{ 
-                padding: window.innerWidth <= 768 ? '1.25rem' : '1.75rem', 
-                paddingBottom: window.innerWidth <= 768 ? 'calc(1.25rem + env(safe-area-inset-bottom))' : '1.75rem',
+                padding: compact ? '0.9rem' : window.innerWidth <= 768 ? '1.25rem' : '1.75rem', 
+                paddingBottom: compact ? '0.9rem' : window.innerWidth <= 768 ? 'calc(1.25rem + env(safe-area-inset-bottom))' : '1.75rem',
                 borderTop: '1px solid #f1f5f9', 
                 background: '#ffffff',
                 boxShadow: '0 -10px 15px -3px rgba(0,0,0,0.02)'
@@ -422,8 +436,8 @@ const ChatInterface = ({ mode, initialSessionId = null, prefilledData = null, on
                         <X size={14} style={{ cursor: 'pointer', marginLeft: '4px' }} onClick={() => setAttachment(null)} />
                     </div>
                 )}
-                <form onSubmit={sendMessage} style={{ display: 'flex', gap: '1rem', position: 'relative', alignItems: 'center' }}>
-                    <button
+                <form onSubmit={(e) => { e.preventDefault(); sendMessage(input); }} style={{ display: 'flex', gap: compact ? '0.5rem' : '1rem', position: 'relative', alignItems: 'center' }}>
+                    {!compact && <button
                         type="button"
                         onClick={() => fileInputRef.current?.click()}
                         style={{ 
@@ -446,7 +460,7 @@ const ChatInterface = ({ mode, initialSessionId = null, prefilledData = null, on
                         title="Attach Document"
                     >
                         <Paperclip size={20} color="white" strokeWidth={2.5} />
-                    </button>
+                    </button>}
                     <input
                         type="file"
                         ref={fileInputRef}
@@ -478,12 +492,13 @@ const ChatInterface = ({ mode, initialSessionId = null, prefilledData = null, on
                                 e.target.style.background = '#f8fafc';
                                 e.target.style.boxShadow = 'none';
                             }}
-                            placeholder="Ask Aura anything..."
+                            placeholder={persona ? "Ask a question" : "Ask Aura anything..."}
+                            aria-label="Your question"
                             value={input}
                             onChange={(e) => setInput(e.target.value)}
                         />
                     </div>
-                    <button
+                    {!compact && <button
                         type="button"
                         onClick={() => setShowConsentModal(true)}
                         style={{ 
@@ -506,7 +521,7 @@ const ChatInterface = ({ mode, initialSessionId = null, prefilledData = null, on
                         title="AI Privacy Info"
                     >
                         <Info size={20} color="white" strokeWidth={2.5} />
-                    </button>
+                    </button>}
                     <button
                         type="submit"
                         disabled={loading}
@@ -540,7 +555,7 @@ const ChatInterface = ({ mode, initialSessionId = null, prefilledData = null, on
             {/* PRIVACY CONSENT MODAL (Apple Compliance) */}
             <AiConsentModal 
                 isOpen={showConsentModal} 
-                onClose={() => setShowConsentModal(false)}
+                onClose={closeConsent}
                 onConsent={handleConsent}
             />
         </div>
